@@ -95,6 +95,12 @@ export const NAV: NavGroup[] = [
       { labelKey: "finance.navLinked", to: "/finance/linked", icon: Link2, permission: ["income.view", "income.record", "expenses.view", "expenses.approve"] },
       { labelKey: "budgets.nav", to: "/budgets", icon: PiggyBank, permission: "budgets.view" },
       { labelKey: "finance.navTrace", to: "/finance/trace", icon: Route, permission: ["expenses.view", "procurement.view"] },
+    ],
+  },
+  {
+    id: "people",
+    labelKey: "layout.nav.people",
+    items: [
       { labelKey: "layout.nav.payroll", to: "/payroll", icon: HandCoins, permission: ["payroll.view", "payroll.prepare"] },
       { labelKey: "layout.nav.workers", to: "/payroll/workers", icon: Users, permission: ["workers.manage", "payroll.view", "workers.register", "payroll.prepare"] },
       { labelKey: "layout.nav.attendance", to: "/attendance", icon: CalendarCheck, permission: "attendance.view" },
@@ -122,5 +128,17 @@ export const NAV: NavGroup[] = [
     ],
   },
 ];
+
+/** The group whose item best matches path (longest prefix), or null. */
+export function groupForPath(groups: NavGroup[], path: string): string | null {
+  let best: { id: string; len: number } | null = null;
+  for (const g of groups) {
+    for (const i of g.items) {
+      const hit = i.to === "/" ? path === "/" : path === i.to || path.startsWith(i.to + "/");
+      if (hit && (!best || i.to.length > best.len)) best = { id: g.id, len: i.to.length };
+    }
+  }
+  return best?.id ?? null;
+}
 
 export const ICONS = { BarChart3, Receipt };

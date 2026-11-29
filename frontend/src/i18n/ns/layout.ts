@@ -62,6 +62,9 @@ export default defineNs({
     "layout.viewAs.switch": "Switch role",
     "layout.viewAs.exit": "Exit view as",
     "layout.viewAs.failed": "Could not switch the view. Try again.",
+    "layout.nav.people": "People",
+    "layout.workspace.label": "Workspace",
+    "layout.workspace.all": "All menus",
   },
   am: {
     "layout.panel.badge": "የአስተዳደርና ኦፕሬሽንስ ሥርዓት",
@@ -124,6 +127,9 @@ export default defineNs({
     "layout.viewAs.switch": "ሚና ቀይር",
     "layout.viewAs.exit": "ከቅድመ እይታ ውጣ",
     "layout.viewAs.failed": "እይታውን መቀየር አልተቻለም። እንደገና ይሞክሩ።",
+    "layout.nav.people": "ሰዎች",
+    "layout.workspace.label": "የሥራ ቦታ",
+    "layout.workspace.all": "ሁሉም ምናሌዎች",
   },
   rw: {
     "layout.panel.badge": "Sisitemu y'Ubuyobozi n'Imikorere",
@@ -186,6 +192,9 @@ export default defineNs({
     "layout.viewAs.switch": "Hindura umwanya",
     "layout.viewAs.exit": "Sohoka mu kureba nka",
     "layout.viewAs.failed": "Ntibyashobotse guhindura uko ureba. Ongera ugerageze.",
+    "layout.nav.people": "Abakozi",
+    "layout.workspace.label": "Igice cy'akazi",
+    "layout.workspace.all": "Menu zose",
   },
   fr: {
     "layout.panel.badge": "Système de gestion et d'exploitation",
@@ -248,5 +257,8 @@ export default defineNs({
     "layout.viewAs.switch": "Changer de rôle",
     "layout.viewAs.exit": "Quitter l’aperçu",
     "layout.viewAs.failed": "Impossible de changer de vue. Réessayez.",
+    "layout.nav.people": "Personnel",
+    "layout.workspace.label": "Espace de travail",
+    "layout.workspace.all": "Tous les menus",
   },
 });

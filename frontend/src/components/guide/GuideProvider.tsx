@@ -16,6 +16,8 @@ const Ctx = createContext<GuideCtx>({ startTour: () => {} });
 export const useGuide = () => useContext(Ctx);
 
 export const USER_MENU_EVENT = "btn:user-menu";
+/** asks the sidebar to show the workspace holding a nav item (detail: the item's path) */
+export const NAV_REVEAL_EVENT = "btn:nav-reveal";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Welcome card (first visit) + spotlight tour. Role-aware via permissions; missing targets are skipped. */
@@ -38,6 +40,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
     const needsNav = step.target === "sidebar" || step.target.startsWith("nav:");
     if (layout.isMobile()) { if (needsNav) layout.openMobileNav(); else layout.closeMobileNav(); }
     window.dispatchEvent(new CustomEvent(USER_MENU_EVENT, { detail: !!step.userMenu }));
+    if (step.target.startsWith("nav:")) window.dispatchEvent(new CustomEvent(NAV_REVEAL_EVENT, { detail: step.target.slice(4) }));
     for (let i = 0; i < 24; i++) {
       if (tk !== token.current) return false;
       if (findTarget(step.target)) return true;

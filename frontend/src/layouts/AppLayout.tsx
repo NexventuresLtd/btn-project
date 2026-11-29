@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { ChevronDown, CircleHelp, Compass, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import { ViewAsBar, ViewAsDialog } from "@/components/ViewAs";
-import { NAV } from "@/app/nav";
+import { NAV, groupForPath, type NavGroup } from "@/app/nav";
 import { prefetchRoute } from "@/app/prefetch";
 import { useAuth } from "@/auth/AuthProvider";
 import { cn } from "@/lib/cn";
@@ -15,7 +15,7 @@ import { ConnectionIndicator } from "@/offline/ui/ConnectionIndicator";
 import { SyncNavBadge } from "@/offline/ui/SyncNavBadge";
 import { OfflineDataBanner } from "@/offline/ui/OfflineDataBanner";
 import { OnlineOnlyZone, isOnlineOnlyPath } from "@/offline/onlineOnly";
-import { GuideProvider, useGuide, USER_MENU_EVENT } from "@/components/guide";
+import { GuideProvider, useGuide, NAV_REVEAL_EVENT, USER_MENU_EVENT } from "@/components/guide";
 import { NotificationBell } from "@/modules/notifications/NotificationBell";
 import { BellRing } from "lucide-react";
 import { MonitorSmartphone } from "lucide-react"; // F3: my devices
@@ -25,19 +25,105 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
 }
 
+/** Users who can see this many menu groups get a "Workspace" picker instead of one long sidebar. */
+const WORKSPACE_MIN_GROUPS = 4;
+const ALL = "all";
+
+function readWorkspace(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? "overview";
+  } catch {
+    return "overview";
+  }
+}
+
+/**
+ * Workspace = one menu group at a time (plus the dashboard), for people who can see most of the app (administrators,
+ * directors). Remembered per user and per previewed role; follows the page you open (links, search, the guided tour).
+ */
+function useWorkspace(groups: NavGroup[]) {
+  const { user } = useAuth();
+  const location = useLocation();
+  const enabled = groups.length >= WORKSPACE_MIN_GROUPS;
+  const key = `btn.workspace.${user?.id ?? "anon"}.${user?.role ?? ""}`;
+  const [ws, setWs] = useState(() => readWorkspace(key));
+  useEffect(() => setWs(readWorkspace(key)), [key]);
+  const choose = useCallback((id: string) => {
+    setWs(id);
+    try {
+      localStorage.setItem(key, id);
+    } catch { /* private mode: not remembered */ }
+  }, [key]);
+  // opening a page from another workspace (link, back button, typed URL) switches to it
+  useEffect(() => {
+    if (!enabled) return;
+    const g = groupForPath(groups, location.pathname);
+    if (g && ws !== ALL && g !== ws && location.pathname !== "/") choose(g); // the dashboard is in every workspace
+  }, [enabled, groups, location.pathname, ws, choose]);
+  // the guided tour pointing at a menu item in another workspace
+  useEffect(() => {
+    if (!enabled) return;
+    const reveal = (e: Event) => {
+      const g = groupForPath(groups, (e as CustomEvent<string>).detail);
+      if (g && ws !== ALL && g !== ws) choose(g);
+    };
+    window.addEventListener(NAV_REVEAL_EVENT, reveal);
+    return () => window.removeEventListener(NAV_REVEAL_EVENT, reveal);
+  }, [enabled, groups, ws, choose]);
+  const current = enabled && groups.some((g) => g.id === ws) ? ws : ALL;
+  return { enabled, current, choose };
+}
+
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useAuth();
   const { t } = useT();
   const b = useBranding();
+  const navigate = useNavigate();
+  const visible = useMemo(() => NAV.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => i.permission === "*" || (Array.isArray(i.permission) ? i.permission : [i.permission]).some(can)),
+  })).filter((g) => g.items.length > 0), [can]);
+  const { enabled, current, choose } = useWorkspace(visible);
+  // in a workspace: the dashboard stays on top, then that group only
+  const shown = current === ALL ? visible : visible.flatMap((g) => {
+    if (g.id === current) return [g];
+    if (g.id === "overview") {
+      const dash = g.items.filter((i) => i.to === "/");
+      return dash.length ? [{ ...g, items: dash }] : [];
+    }
+    return [];
+  });
+  const pick = (id: string) => {
+    choose(id);
+    const first = visible.find((g) => g.id === id)?.items[0];
+    if (id !== ALL && first) {
+      navigate(first.to);
+      onNavigate?.();
+    }
+  };
   return (
     <div data-tour="sidebar" className="flex h-full flex-col bg-navy-800 text-navy-100">
       <Link to="/" onClick={onNavigate} className="flex h-[72px] shrink-0 items-center px-6">
         <img src={b.logoDarkUrl} alt={b.name} className="h-9 w-auto max-w-full object-contain" />
       </Link>
+      {enabled ? (
+        <div className="px-3 pb-3">
+          <label htmlFor="workspace" className="mb-1 block px-1 text-[10.5px] font-semibold tracking-[0.12em] text-navy-200 uppercase">{t("layout.workspace.label")}</label>
+          <select
+            id="workspace"
+            data-tour="workspace"
+            value={current}
+            onChange={(e) => pick(e.target.value)}
+            className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-[13.5px] font-medium text-white outline-none focus:ring-2 focus:ring-accent [&>option]:text-slate-900"
+          >
+            {visible.map((g) => <option key={g.id} value={g.id}>{t(g.labelKey)}</option>)}
+            <option value={ALL}>{t("layout.workspace.all")}</option>
+          </select>
+        </div>
+      ) : null}
       <nav aria-label={t("layout.mainNav")} className="flex-1 space-y-6 overflow-y-auto px-3 pt-2 pb-6">
-        {NAV.map((group) => {
-          const items = group.items.filter((i) => i.permission === "*" || (Array.isArray(i.permission) ? i.permission : [i.permission]).some(can));
-          if (!items.length) return null;
+        {shown.map((group) => {
+          const items = group.items;
           return (
             <div key={group.id} data-tour={`nav-group-${group.id}`}>
               <p className="mb-1.5 px-3 text-[10.5px] font-semibold tracking-[0.12em] text-navy-200 uppercase">{t(group.labelKey)}</p>
