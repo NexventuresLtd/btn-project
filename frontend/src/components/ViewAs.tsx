@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { Eye, X } from "lucide-react";
 import { toast } from "sonner";
@@ -14,7 +15,7 @@ const VIEW_AS_ROLES = ["MANAGING_DIRECTOR", "GENERAL_MANAGER", "OPERATIONS_ADVIS
   "PROCUREMENT_OFFICER", "STOCK_OFFICER", "SUPERVISOR", "LEAD_OPERATOR", "OPERATOR", "SYSTEM_ADMIN"];
 
 /** Pick a role (and, for site roles, a site) to preview the app as. */
-export function ViewAsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ViewAsDialog({ open, onClose, initialRole }: { open: boolean; onClose: () => void; initialRole?: string }) {
   const { t, tx } = useT();
   const { user, startViewAs } = useAuth();
   const navigate = useNavigate();
@@ -24,10 +25,12 @@ export function ViewAsDialog({ open, onClose }: { open: boolean; onClose: () => 
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (open) {
-      setRole(user?.viewAs ? user.role : "");
-      setPlantId(user?.viewAs ? user.plant?.id ?? "" : "");
+      const current = user?.viewAs ? user.role : "";
+      const next = initialRole ?? current;
+      setRole(next);
+      setPlantId(next === current ? user?.plant?.id ?? "" : "");
     }
-  }, [open, user]);
+  }, [open, user, initialRole]);
   const needsSite = PLANT_SCOPED_ROLES.includes(role);
   const mayHaveSite = needsSite || OPTIONALLY_SCOPED_ROLES.includes(role);
   const sites = needsSite ? sitesOnly(lookups.data?.plants) : lookups.data?.plants ?? [];
@@ -72,6 +75,55 @@ export function ViewAsDialog({ open, onClose }: { open: boolean; onClose: () => 
         ) : null}
       </form>
     </Modal>
+  );
+}
+
+/**
+ * Sidebar role switcher (Super Administrator only): every role, one click. Roles tied to a site open the dialog to
+ * pick the site first. The first option goes back to the administrator's own view.
+ */
+export function ViewAsSelect({ onSwitched }: { onSwitched?: () => void }) {
+  const { t, tx } = useT();
+  const { user, startViewAs, exitViewAs } = useAuth();
+  const navigate = useNavigate();
+  const [pickSiteFor, setPickSiteFor] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!user || (user.viewAs?.realRole ?? user.role) !== "SUPER_ADMIN") return null;
+  const current = user.viewAs ? user.role : "";
+
+  async function change(role: string) {
+    if (PLANT_SCOPED_ROLES.includes(role) || OPTIONALLY_SCOPED_ROLES.includes(role)) {
+      setPickSiteFor(role);
+      return;
+    }
+    setBusy(true);
+    try {
+      await (role ? startViewAs(role) : exitViewAs());
+      navigate("/");
+      onSwitched?.();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t("layout.viewAs.failed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="px-3 pb-3">
+      <label htmlFor="view-as-quick" className="mb-1 block px-1 text-[10.5px] font-semibold tracking-[0.12em] text-navy-200 uppercase">{t("layout.viewAs.quickLabel")}</label>
+      <select
+        id="view-as-quick"
+        value={current}
+        disabled={busy}
+        onChange={(e) => void change(e.target.value)}
+        className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-[13.5px] font-medium text-white outline-none focus:ring-2 focus:ring-accent disabled:opacity-60 [&>option]:text-slate-900"
+      >
+        <option value="">{t("layout.viewAs.own")}</option>
+        {VIEW_AS_ROLES.map((r) => <option key={r} value={r}>{tx(`enums.role.${r}`, undefined, r)}</option>)}
+      </select>
+      {/* portal: the sidebar is its own stacking context */}
+      {pickSiteFor ? createPortal(<ViewAsDialog open initialRole={pickSiteFor} onClose={() => setPickSiteFor("")} />, document.body) : null}
+    </div>
   );
 }
 

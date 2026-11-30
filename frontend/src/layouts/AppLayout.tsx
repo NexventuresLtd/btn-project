@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { ChevronDown, CircleHelp, Compass, Eye, EyeOff, FileText, KeyRound, LifeBuoy, Lock, LogOut, Menu, ShieldCheck, X } from "lucide-react";
-import { ViewAsBar, ViewAsDialog } from "@/components/ViewAs";
+import { ViewAsBar, ViewAsDialog, ViewAsSelect } from "@/components/ViewAs";
 import { NAV, groupForPath, type NavGroup } from "@/app/nav";
 import { prefetchRoute } from "@/app/prefetch";
 import { useAuth } from "@/auth/AuthProvider";
@@ -121,6 +121,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </select>
         </div>
       ) : null}
+      <ViewAsSelect onSwitched={onNavigate} />
       <nav aria-label={t("layout.mainNav")} className="flex-1 space-y-6 overflow-y-auto px-3 pt-2 pb-6">
         {shown.map((group) => {
           const items = group.items;
