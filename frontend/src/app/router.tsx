@@ -6,6 +6,7 @@ import { VerifyOtpPage } from "@/pages/auth/VerifyOtpPage";
 import { ForgotPasswordPage } from "@/pages/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "@/pages/auth/ResetPasswordPage";
 import { ChangePasswordPage } from "@/pages/auth/ChangePasswordPage";
+import { LegalPage } from "@/pages/legal/LegalPage";
 import { dashboardRoutes } from "@/modules/dashboard/routes";
 import { reportsRoutes } from "@/modules/reports/routes";
 import { productionRoutes } from "@/modules/production/routes";
@@ -41,6 +42,8 @@ export const router = createBrowserRouter([
   { path: "/login/verify", element: <VerifyOtpPage /> },
   { path: "/forgot-password", element: <ForgotPasswordPage /> },
   { path: "/reset-password", element: <ResetPasswordPage /> },
+  { path: "/terms", element: <LegalPage doc="terms" /> }, // public: readable before signing in
+  { path: "/privacy", element: <LegalPage doc="privacy" /> },
   { path: "/account/password", element: <RequireAuth><ChangePasswordPage /></RequireAuth> },
   {
     element: <RequireAuth><AppLayout /></RequireAuth>,

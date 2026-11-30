@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { ChevronDown, CircleHelp, Compass, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Menu, ShieldCheck, X } from "lucide-react";
+import { ChevronDown, CircleHelp, Compass, Eye, EyeOff, FileText, KeyRound, LifeBuoy, Lock, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import { ViewAsBar, ViewAsDialog } from "@/components/ViewAs";
 import { NAV, groupForPath, type NavGroup } from "@/app/nav";
 import { prefetchRoute } from "@/app/prefetch";
@@ -214,6 +214,8 @@ function UserMenu() {
           <button role="menuitem" onClick={() => go("/account/password")} className={item}><KeyRound className="size-4 shrink-0 text-slate-400" /> {t("layout.menu.changePassword")}</button>
           <button role="menuitem" onClick={() => { setOpen(false); startTour(); }} className={item}><Compass className="size-4 shrink-0 text-slate-400" /> {t("layout.menu.takeTour")}</button>
           <button role="menuitem" onClick={() => go("/help")} className={item}><LifeBuoy className="size-4 shrink-0 text-slate-400" /> {t("layout.menu.help")}</button>
+          <button role="menuitem" onClick={() => go("/terms")} className={item}><FileText className="size-4 shrink-0 text-slate-400" /> {t("legal.terms.title")}</button>
+          <button role="menuitem" onClick={() => go("/privacy")} className={item}><Lock className="size-4 shrink-0 text-slate-400" /> {t("legal.privacy.title")}</button>
           {user.viewAs ? (
             <button role="menuitem" onClick={() => { setOpen(false); void exitViewAs().then(() => navigate("/")); }} className={item}><EyeOff className="size-4 shrink-0 text-slate-400" /> {t("layout.viewAs.exit")}</button>
           ) : user.role === "SUPER_ADMIN" ? (

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { Boxes, ClipboardCheck, Factory, ShieldCheck, Wallet } from "lucide-react";
 import { useBranding, localText } from "@/branding";
 import { useT } from "@/i18n";
@@ -54,8 +55,13 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             {children}
           </div>
         </div>
-        <footer className="flex items-center justify-center gap-2 px-6 pb-6 text-center text-xs text-slate-400">
-          <ShieldCheck className="size-3.5 shrink-0" /> {t("layout.panel.footer")}
+        <footer className="space-y-2 px-6 pb-6 text-center text-xs text-slate-400">
+          <p className="flex items-center justify-center gap-2"><ShieldCheck className="size-3.5 shrink-0" /> {t("layout.panel.footer")}</p>
+          <p className="flex justify-center gap-3">
+            <Link to="/terms" className="hover:text-slate-700 hover:underline">{t("legal.terms.title")}</Link>
+            <span aria-hidden>·</span>
+            <Link to="/privacy" className="hover:text-slate-700 hover:underline">{t("legal.privacy.title")}</Link>
+          </p>
         </footer>
       </main>
     </div>

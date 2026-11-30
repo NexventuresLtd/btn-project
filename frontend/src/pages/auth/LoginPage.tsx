@@ -86,6 +86,7 @@ export function LoginPage() {
           </div>
         </Field>
         <Button type="submit" size="lg" loading={busy} className="w-full">{t("auth.signIn")}</Button>
+        <p className="text-center text-xs leading-relaxed text-slate-500">{t("legal.agree")}</p>
       </form>
       <div className="my-5 flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-line" />{t("auth.passkey.or")}<span className="h-px flex-1 bg-line" /></div>
       {passkeyMsg ? <div className="mb-3"><Alert tone="amber">{passkeyMsg}</Alert></div> : null}
