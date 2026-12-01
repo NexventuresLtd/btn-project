@@ -284,7 +284,7 @@ func (h *handler) statementPDF(c *fiber.Ctx) error {
 		rep.Note(plural(lang, "pettycash.pdf.rejected_note", rejected))
 	}
 	prepared := ""
-	if u.Role == auth.RoleFinanceManager {
+	if u.Has(auth.RoleFinanceManager) {
 		prepared = u.Name
 	}
 	rep.Signatures([]pdf.Signatory{{Role: t("pettycash.pdf.sig_prepared"), Name: prepared}, {Role: t("pettycash.pdf.sig_approved_gm")}})

@@ -119,7 +119,7 @@ func nextLevel(levels []approvals.Level, steps []approvalStep) *approvals.Level 
 
 // mayDecide: u may decide level l of a request by requester whose earlier levels were decided by `deciders`.
 func mayDecide(u *auth.User, l approvals.Level, requester string, deciders map[string]bool) bool {
-	if !l.Satisfies(u.Role) || u.ID == requester || deciders[u.ID] {
+	if !l.Satisfies(u.All()) || u.ID == requester || deciders[u.ID] {
 		return false
 	}
 	return true
@@ -150,7 +150,7 @@ func (o *op) openApproval(h *saleHead, kind string, amount int64, levels []appro
 	}
 	remaining := 0
 	for _, l := range levels {
-		if kind == ApprConfirm && l.Satisfies(o.u.Role) {
+		if kind == ApprConfirm && l.Satisfies(o.u.All()) {
 			if _, err := o.tx.Exec(o.ctx, `INSERT INTO sale_approval_step (approval_id, level, label, decision, decided_by, auto) VALUES ($1,$2,$3,'APPROVED',$4,true)`,
 				id, l.Level, l.Label, o.u.ID); err != nil {
 				return "", false, err
@@ -310,7 +310,7 @@ func (o *op) decideApproval(id string, approve bool, note string) (*approvalOut,
 	// kept: the requester never decides, and each covered level is recorded and audited.
 	for approve {
 		nl := nextLevel(a.Levels, a.Steps)
-		if nl == nil || !nl.Satisfies(o.u.Role) {
+		if nl == nil || !nl.Satisfies(o.u.All()) {
 			break
 		}
 		if _, err := o.tx.Exec(o.ctx, `INSERT INTO sale_approval_step (approval_id, level, label, decision, decided_by, note) VALUES ($1,$2,$3,'APPROVED',$4,$5)`,

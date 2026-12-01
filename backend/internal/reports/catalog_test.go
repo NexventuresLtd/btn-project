@@ -12,7 +12,7 @@ import (
 
 func keys(role auth.Role) []string {
 	var out []string
-	for _, g := range CatalogFor(role, i18n.EN) {
+	for _, g := range CatalogFor(auth.Roles{role}, i18n.EN) {
 		for _, r := range g.Reports {
 			out = append(out, r.Key)
 		}
@@ -47,7 +47,7 @@ func TestCatalogFiltersByRolePermission(t *testing.T) {
 
 func TestCatalogGroupOrderAndShape(t *testing.T) {
 	var groups []Group
-	for _, g := range CatalogFor(auth.RoleSuperAdmin, i18n.EN) {
+	for _, g := range CatalogFor(auth.Roles{auth.RoleSuperAdmin}, i18n.EN) {
 		groups = append(groups, g.Group)
 	}
 	if !reflect.DeepEqual(groups, Groups) {
@@ -67,7 +67,7 @@ func TestCatalogGroupOrderAndShape(t *testing.T) {
 		}
 	}
 	// formats + filters are filled per request
-	for _, g := range CatalogFor(auth.RoleGeneralManager, i18n.FR) {
+	for _, g := range CatalogFor(auth.Roles{auth.RoleGeneralManager}, i18n.FR) {
 		for _, r := range g.Reports {
 			if !reflect.DeepEqual(r.Formats, []string{"pdf", "csv", "xlsx", "json"}) {
 				t.Fatalf("%s formats %v", r.Key, r.Formats)
@@ -82,7 +82,7 @@ func TestCatalogGroupOrderAndShape(t *testing.T) {
 
 func TestCatalogTextsAreLocalised(t *testing.T) {
 	for _, l := range i18n.All {
-		for _, g := range CatalogFor(auth.RoleSuperAdmin, l) {
+		for _, g := range CatalogFor(auth.Roles{auth.RoleSuperAdmin}, l) {
 			for _, e := range g.Reports {
 				if e.Title == "" || e.Title == "reports.cat."+e.Key+".title" || e.Description == "reports.cat."+e.Key+".description" {
 					t.Fatalf("%s %s untranslated", l, e.Key)

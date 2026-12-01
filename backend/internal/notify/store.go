@@ -106,20 +106,20 @@ type Preference struct {
 }
 
 // Visible reports whether user u may see/tune event e.
-func Visible(e Event, role auth.Role) bool {
+func Visible(e Event, roles auth.Roles) bool {
 	if len(e.Permissions) == 0 {
 		return true
 	}
 	for _, p := range e.Permissions {
-		if auth.Can(role, p) {
+		if roles.Can(p) {
 			return true
 		}
 	}
 	return false
 }
 
-// Preferences returns the effective preferences of a user for every event visible to their role.
-func Preferences(ctx context.Context, q db.DBTX, userID string, role auth.Role, lang i18n.Lang) ([]Preference, error) {
+// Preferences returns the effective preferences of a user for every event visible to one of their roles.
+func Preferences(ctx context.Context, q db.DBTX, userID string, roles auth.Roles, lang i18n.Lang) ([]Preference, error) {
 	stored := map[string][2]bool{}
 	rows, err := q.Query(ctx, `SELECT event, in_app, email FROM notification_preference WHERE user_id=$1`, userID)
 	if err != nil {
@@ -140,7 +140,7 @@ func Preferences(ctx context.Context, q db.DBTX, userID string, role auth.Role, 
 	}
 	out := []Preference{}
 	for _, e := range Events() {
-		if !Visible(e, role) {
+		if !Visible(e, roles) {
 			continue
 		}
 		p := Preference{Event: e.Key, Category: e.Category, CategoryLabel: i18n.T(lang, "notify.category."+e.Category),

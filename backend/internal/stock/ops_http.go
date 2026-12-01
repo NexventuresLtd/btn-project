@@ -74,7 +74,7 @@ func (h *handler) opHandler(op string) fiber.Handler {
 		if err := v.Err(); err != nil {
 			return err
 		}
-		if !CanAny(u.Role, OpPermission(in.Op, in.Kind)) {
+		if !CanAny(u.All(), OpPermission(in.Op, in.Kind)) {
 			return httpx.Forbidden()
 		}
 		if err := auth.AssertPlantAccess(u, in.PlantID); err != nil {
@@ -113,8 +113,8 @@ func (h *handler) listAdjustments(c *fiber.Ctx) error {
 		return err
 	}
 	pg := httpx.Paginate(c, 50)
-	kinds := viewKinds(u.Role)
-	if auth.Can(u.Role, ApprovePerm) {
+	kinds := viewKinds(u.All())
+	if u.Can(ApprovePerm) {
 		kinds = ItemKinds
 	}
 	items, total, err := ListAdjustments(ctx, h.d.Pool, AdjustmentFilter{PlantID: auth.PlantFilter(u, plant), Status: status, SourceType: src,
@@ -129,7 +129,7 @@ func (h *handler) listAdjustments(c *fiber.Ctx) error {
 }
 
 func canDecide(u *auth.User, x ReviewAdj) bool {
-	if x.Status != "PENDING" || !auth.Can(u.Role, ApprovePerm) {
+	if x.Status != "PENDING" || !u.Can(ApprovePerm) {
 		return false
 	}
 	if u.Role != auth.RoleSuperAdmin && x.RequestedByID != nil && *x.RequestedByID == u.ID {
@@ -139,7 +139,7 @@ func canDecide(u *auth.User, x ReviewAdj) bool {
 		return false
 	}
 	if n := NextLevel(x.RequiredLevels, x.Approvals); n != nil {
-		return CanApproveLevel(u.Role, *n, ApprovePerm)
+		return CanApproveLevel(u.All(), *n, ApprovePerm)
 	}
 	return true
 }
@@ -200,7 +200,7 @@ func (h *handler) lowRows(c *fiber.Ctx) ([]LowRow, error) {
 		return nil, err
 	}
 	allowed := map[string]bool{}
-	for _, k := range viewKinds(u.Role) {
+	for _, k := range viewKinds(u.All()) {
 		allowed[k] = true
 	}
 	out := rows[:0]
@@ -346,7 +346,7 @@ func (h *handler) historyFilter(c *fiber.Ctx) (HistoryFilter, error) {
 	if p := auth.PlantFilter(u, plant); p != "" {
 		f.PlantIDs = []string{p}
 	}
-	for _, k := range viewKinds(u.Role) {
+	for _, k := range viewKinds(u.All()) {
 		if kind == "" || kind == k {
 			f.Kinds = append(f.Kinds, k)
 		}
@@ -394,7 +394,7 @@ func (h *handler) lotGroups(c *fiber.Ctx) ([]LotGroup, error) {
 		return nil, err
 	}
 	ok := false
-	for _, k := range viewKinds(u.Role) {
+	for _, k := range viewKinds(u.All()) {
 		ok = ok || k == kind
 	}
 	if !ok {

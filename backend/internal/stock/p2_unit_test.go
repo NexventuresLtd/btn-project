@@ -56,7 +56,7 @@ func TestApprovalLevels(t *testing.T) {
 	if n == nil || n.Level != 2 {
 		t.Fatal("second")
 	}
-	if CanApproveLevel(auth.RoleStockOfficer, *n, "stockcount.record") || !CanApproveLevel(auth.RoleSupervisor, *n, "stockcount.record") {
+	if CanApproveLevel(auth.Roles{auth.RoleStockOfficer}, *n, "stockcount.record") || !CanApproveLevel(auth.Roles{auth.RoleSupervisor}, *n, "stockcount.record") {
 		t.Fatal("role gate")
 	}
 	if NextLevel(req, append(done, Approval{Level: 2})) != nil {

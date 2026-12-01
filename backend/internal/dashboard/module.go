@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"strings"
 	"time"
 
 	"btn-ops/internal/auth"
@@ -50,7 +51,7 @@ func InvalidateCache() { dashCache.InvalidatePrefix("dash:") }
 
 func cacheKey(u *auth.User, lang i18n.Lang, in Input, plant string) string {
 	// today is part of the key so a default range rolls over at midnight (Kigali)
-	return "dash:" + u.ID + ":" + string(u.Role) + ":" + u.PlantID + ":" + string(lang) + ":" + plant + ":" + in.From + ":" + in.To + ":" + todayKey()
+	return "dash:" + u.ID + ":" + strings.Join(u.All().Strings(), "+") + ":" + u.PlantID + ":" + string(lang) + ":" + plant + ":" + in.From + ":" + in.To + ":" + todayKey()
 }
 
 func (h *handler) get(c *fiber.Ctx) error {

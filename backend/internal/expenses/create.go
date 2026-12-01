@@ -197,7 +197,7 @@ func applyBudget(lang i18n.Lang, chk *budgets.CheckResult, in input, blocking bo
 // actor is who records the expense.
 type actor struct {
 	ID, Name string
-	Role     auth.Role
+	Roles    auth.Roles
 	DeviceID string
 	PlantID  string
 }
@@ -393,9 +393,12 @@ func CreateFromPurchase(ctx context.Context, tx pgx.Tx, p PurchaseExpense) (Ref,
 		in.Department = "PROCUREMENT"
 	}
 	var a actor
-	if err := tx.QueryRow(ctx, `SELECT id, name, role::text FROM "User" WHERE id = $1`, p.ActorID).Scan(&a.ID, &a.Name, &a.Role); err != nil {
+	var role string
+	var extra []string
+	if err := tx.QueryRow(ctx, `SELECT id, name, role::text, "extraRoles"::text[] FROM "User" WHERE id = $1`, p.ActorID).Scan(&a.ID, &a.Name, &role, &extra); err != nil {
 		return Ref{}, fmt.Errorf("expenses: CreateFromPurchase actor: %w", err)
 	}
+	a.Roles = auth.RolesOf(auth.Role(role), extra...)
 	c, err := insertExpense(ctx, tx, i18n.EN, in, a, "", &p, func(ai audit.Input) error {
 		return audit.Log(ctx, tx, audit.Actor{UserID: a.ID}, ai)
 	})
@@ -461,7 +464,7 @@ func addLinks(ctx context.Context, tx pgx.Tx, lang i18n.Lang, a actor, expenseID
 	if len(links) == 0 {
 		return nil
 	}
-	u := &auth.User{ID: a.ID, Role: a.Role, PlantID: a.PlantID}
+	u := &auth.User{ID: a.ID, Role: a.Roles.Main(), Roles: a.Roles, PlantID: a.PlantID}
 	for i, l := range links {
 		t, err := finlink.Validate(ctx, tx, lang, u, l)
 		if err != nil {

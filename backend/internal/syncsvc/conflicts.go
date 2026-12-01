@@ -322,7 +322,7 @@ func (m *module) reapply(ctx context.Context, tx pgx.Tx, r *ConflictRow, u *auth
 	if r.LedgerID != nil {
 		_ = tx.QueryRow(ctx, `SELECT seq, schema_version FROM sync_ledger WHERE id=$1`, *r.LedgerID).Scan(&rec.Seq, &rec.SchemaVersion)
 	}
-	snap := auth.PermSnapshot{Role: u.Role, PlantID: u.PlantID, Permissions: auth.PermissionsFor(u.Role)}
+	snap := auth.SnapshotOf(u)
 	actor := m.actorFor(c, u, u.DeviceRowID, u.DeviceID, snap)
 	sp, err := tx.Begin(ctx)
 	if err != nil {

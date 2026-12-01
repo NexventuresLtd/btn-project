@@ -272,7 +272,7 @@ func TestMatchBoundaries(t *testing.T) {
 		}
 	}
 	l := approvals.Level{Permission: "procurement.approve", Role: &gmRole}
-	if !l.Satisfies(auth.RoleGeneralManager) || l.Satisfies(auth.RoleProductionManager) || !l.Satisfies(auth.RoleSuperAdmin) || l.Satisfies(auth.RoleOperator) {
+	if !l.Satisfies(auth.Roles{auth.RoleGeneralManager}) || l.Satisfies(auth.Roles{auth.RoleProductionManager}) || !l.Satisfies(auth.Roles{auth.RoleSuperAdmin}) || l.Satisfies(auth.Roles{auth.RoleOperator}) {
 		t.Fatal("Satisfies")
 	}
 }

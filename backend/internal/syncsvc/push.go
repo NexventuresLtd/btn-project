@@ -95,11 +95,13 @@ func (m *module) resolveDevice(c *fiber.Ctx, ctx context.Context, q db.DBTX, u *
 			return "", "", snap, httpx.NewKey(400, auth.CodeDeviceMismatch, "auth.device_required")
 		}
 		var role string
+		var extra []string
 		var plant *string
-		if err := q.QueryRow(ctx, `SELECT role::text, "plantId" FROM "User" WHERE id=$1`, u.ID).Scan(&role, &plant); err != nil {
+		if err := q.QueryRow(ctx, `SELECT role::text, "extraRoles"::text[], "plantId" FROM "User" WHERE id=$1`, u.ID).Scan(&role, &extra, &plant); err != nil {
 			return "", "", snap, err
 		}
-		s := auth.PermSnapshot{Role: auth.Role(role), Permissions: auth.PermissionsFor(auth.Role(role)), At: time.Now().UTC()}
+		rs := auth.RolesOf(auth.Role(role), extra...)
+		s := auth.PermSnapshot{Role: rs.Main(), Roles: rs, Permissions: rs.Permissions(), At: time.Now().UTC()}
 		if plant != nil {
 			s.PlantID = *plant
 		}
@@ -125,13 +127,13 @@ func (m *module) resolveDevice(c *fiber.Ctx, ctx context.Context, q db.DBTX, u *
 		_ = json.Unmarshal(raw, &snap)
 	}
 	if snap.Role == "" { // no snapshot recorded: the current role is the best evidence
-		snap = auth.PermSnapshot{Role: u.Role, PlantID: u.PlantID, Permissions: auth.PermissionsFor(u.Role)}
+		snap = auth.SnapshotOf(u)
 	}
 	return rowID, deviceID, snap, nil
 }
 
 func (m *module) actorFor(c *fiber.Ctx, u *auth.User, rowID, deviceID string, snap auth.PermSnapshot) Actor {
-	return Actor{UserID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role, PlantID: u.PlantID, Captured: snap,
+	return Actor{UserID: u.ID, Name: u.Name, Email: u.Email, Roles: u.All(), PlantID: u.PlantID, Captured: snap,
 		DeviceID: deviceID, DeviceRowID: rowID, IP: c.IP(), Lang: httpx.Lang(c)}
 }
 
@@ -514,7 +516,7 @@ func (m *module) apply(ctx context.Context, tx pgx.Tx, rec Record, actor Actor) 
 	if len(e.perms) > 0 {
 		cur, cap := false, false
 		for _, p := range e.perms {
-			cur = cur || auth.Can(actor.Role, p)
+			cur = cur || actor.Roles.Can(p)
 			cap = cap || actor.CapturedCan(p)
 		}
 		if !cap {

@@ -92,10 +92,14 @@ func (l RequiredLevel) asLevel() approvals.Level {
 	return approvals.Level{Level: l.Level, Permission: l.Permission, Role: l.Role, Label: l.Label, MinAmount: l.MinAmount}
 }
 
-// Satisfies reports whether a user with role may decide this level.
-func (l RequiredLevel) Satisfies(role auth.Role) bool { return l.asLevel().Satisfies(role) }
+// Satisfies reports whether a person holding roles may decide this level.
+func (l RequiredLevel) Satisfies(roles auth.Roles) bool { return l.asLevel().Satisfies(roles) }
 
-func roleIs(r *string, role auth.Role) bool { return r != nil && *r != "" && auth.Role(*r) == role }
+// ActingRole is the role a person holding roles decides this level as.
+func (l RequiredLevel) ActingRole(roles auth.Roles) (auth.Role, bool) { return l.asLevel().ActingRole(roles) }
+
+// roleIs: the level is reserved to a role the requester holds.
+func roleIs(r *string, requester auth.Roles) bool { return r != nil && *r != "" && requester.Has(auth.Role(*r)) }
 
 // RouteLevels decides the approval chain of a request (PRC-02) from the configured thresholds of the procurement
 // domain, the request value and the requester:
@@ -106,7 +110,7 @@ func roleIs(r *string, role auth.Role) bool { return r != nil && *r != "" && aut
 //     If no such level exists it stays (another holder of that role must approve).
 //
 // Empty result = no approval needed (the request is approved on submit).
-func RouteLevels(all []approvals.Threshold, amount int64, requester auth.Role) []RequiredLevel {
+func RouteLevels(all []approvals.Threshold, amount int64, requester auth.Roles) []RequiredLevel {
 	matched := approvals.Match(all, amount)
 	out := []RequiredLevel{}
 	have := map[int]bool{}
@@ -143,8 +147,8 @@ func RouteLevels(all []approvals.Threshold, amount int64, requester auth.Role) [
 	return out
 }
 
-// nextHigher is the lowest active threshold above level whose role is not the requester's (lowest min amount wins).
-func nextHigher(all []approvals.Threshold, level int, requester auth.Role) (RequiredLevel, bool) {
+// nextHigher is the lowest active threshold above level whose role is not one of the requester's (lowest min amount wins).
+func nextHigher(all []approvals.Threshold, level int, requester auth.Roles) (RequiredLevel, bool) {
 	var best *approvals.Threshold
 	for i := range all {
 		t := all[i]
@@ -191,9 +195,9 @@ func NextLevel(levels []RequiredLevel, decided []Decision) (RequiredLevel, bool)
 	return RequiredLevel{}, false
 }
 
-// CheckApprover says whether userID (role) may decide the current level of a submitted request, or why not:
+// CheckApprover says whether userID (holding roles) may decide the current level of a submitted request, or why not:
 // never the requester (separation of duties), only a holder of the level's permission/role, one level per person.
-func CheckApprover(status, requesterID string, levels []RequiredLevel, decided []Decision, userID string, role auth.Role) (RequiredLevel, string) {
+func CheckApprover(status, requesterID string, levels []RequiredLevel, decided []Decision, userID string, roles auth.Roles) (RequiredLevel, string) {
 	if status != ReqSubmitted {
 		return RequiredLevel{}, DenyNotSubmitted
 	}
@@ -204,7 +208,7 @@ func CheckApprover(status, requesterID string, levels []RequiredLevel, decided [
 	if !ok {
 		return RequiredLevel{}, DenyNoLevelOpen
 	}
-	if !lvl.Satisfies(role) {
+	if !lvl.Satisfies(roles) {
 		return lvl, DenyNotLevel
 	}
 	for _, d := range decided {

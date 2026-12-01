@@ -97,7 +97,7 @@ func applyEntry(ctx context.Context, tx pgx.Tx, rec syncsvc.Record, a syncsvc.Ac
 		}
 		return updateFromDevice(ctx, tx, rec, a, in, cur.floatID)
 	}
-	res, err := h.insertEntry(ctx, tx, a.Lang, in, entryActor{ID: a.UserID, Role: a.Role, PlantID: a.PlantID, DeviceID: a.DeviceID, sc: sc}, rec.UUID,
+	res, err := h.insertEntry(ctx, tx, a.Lang, in, entryActor{ID: a.UserID, Roles: a.Roles, PlantID: a.PlantID, DeviceID: a.DeviceID, sc: sc}, rec.UUID,
 		func(ai audit.Input) error {
 			ai.Summary += " (offline sync)"
 			if m, ok := ai.After.(map[string]any); ok {

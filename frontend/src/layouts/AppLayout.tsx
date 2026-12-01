@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { formatDate, todayISO } from "@/lib/dates";
 import { useBranding } from "@/branding";
 import { useT } from "@/i18n";
+import { userRoles } from "@/lib/scope";
 import { PageLoader } from "@/components/ui";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ConnectionIndicator } from "@/offline/ui/ConnectionIndicator";
@@ -192,6 +193,7 @@ function UserMenu() {
   }, []);
   if (!user) return null;
   const go = (to: string) => { setOpen(false); navigate(to); };
+  const roleLabels = userRoles(user).map((r) => tx(`enums.role.${r}`, undefined, r === user.role ? user.roleLabel : r));
   const item = "flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50";
   return (
     <div className="relative" ref={ref} data-tour="user-menu">
@@ -199,7 +201,9 @@ function UserMenu() {
         <span className="grid size-9 place-items-center rounded-xl bg-navy-800 text-[13px] font-bold text-white">{initials(user.name)}</span>
         <span className="hidden max-w-[14rem] text-left sm:block">
           <span className="block truncate text-[13px] leading-tight font-semibold text-slate-800">{user.name}</span>
-          <span className="block truncate text-[11.5px] leading-tight text-slate-500">{tx(`enums.role.${user.role}`, undefined, user.roleLabel)}{user.plant ? ` · ${user.plant.code}` : ""}</span>
+          <span className="block truncate text-[11.5px] leading-tight text-slate-500" title={roleLabels.length > 1 ? t("layout.user.allRoles", { roles: roleLabels.join(", ") }) : undefined}>
+            {roleLabels[0]}{roleLabels.length > 1 ? ` ${t("layout.user.moreRoles", { count: roleLabels.length - 1 })}` : ""}{user.plant ? ` · ${user.plant.code}` : ""}
+          </span>
         </span>
         <ChevronDown className="size-4 text-slate-400" />
       </button>
@@ -208,6 +212,7 @@ function UserMenu() {
           <div className="border-b border-line px-4 py-3">
             <p className="truncate text-sm font-semibold text-slate-800">{user.name}</p>
             <p className="truncate text-xs text-slate-500">{user.email}</p>
+            {roleLabels.length > 1 ? <p className="mt-1 text-xs leading-snug text-slate-600">{t("layout.user.allRoles", { roles: roleLabels.join(", ") })}</p> : null}
           </div>
           <button role="menuitem" data-tour="menu-security" onClick={() => go("/account/security")} className={item}><ShieldCheck className="size-4 shrink-0 text-slate-400" /> {t("layout.menu.security")}</button>
           <button role="menuitem" onClick={() => go("/account/devices")} className={item}><MonitorSmartphone className="size-4 shrink-0 text-slate-400" /> {t("session.menu.devices")}</button>

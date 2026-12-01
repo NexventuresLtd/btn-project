@@ -44,6 +44,7 @@
   "dataexport.col.authorized_at": "Autorisé le",
   "dataexport.col.paid_at": "Payé le",
   "dataexport.col.role": "Rôle",
+  "dataexport.col.extra_roles": "Rôles supplémentaires",
   "dataexport.col.language": "Langue",
   "dataexport.col.last_login": "Dernière connexion",
   "dataexport.table.income": "Recettes",

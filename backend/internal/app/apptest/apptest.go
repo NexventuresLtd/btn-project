@@ -167,3 +167,15 @@ func (e *Env) ErrorOf(resp *http.Response) (code, message string, fields map[str
 	e.Decode(resp, &out)
 	return out.Error.Code, out.Error.Message, out.Error.Fields
 }
+
+// Relogin gives u a fresh session (e.g. after a role change revoked the old ones).
+func (e *Env) Relogin(u *testutil.TestUser) *testutil.TestUser {
+	e.T.Helper()
+	tok, err := (&auth.Service{Pool: e.Pool}).CreateSessionToken(e.T.Context(), u.ID, "test", "go-test")
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	c := *u
+	c.Token = tok
+	return &c
+}

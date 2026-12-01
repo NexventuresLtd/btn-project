@@ -12,7 +12,6 @@ import (
 	"context"
 
 	"btn-ops/internal/audit"
-	"btn-ops/internal/auth"
 	"btn-ops/internal/dates"
 	"btn-ops/internal/db"
 	"btn-ops/internal/i18n"
@@ -85,7 +84,7 @@ func applyExpense(ctx context.Context, tx pgx.Tx, rec syncsvc.Record, a syncsvc.
 		if err := checkRefs(ctx, tx, a.Lang, &in); err != nil {
 			return syncsvc.FromError(a.Lang, err)
 		}
-		c, err := insertExpense(ctx, tx, a.Lang, in, actor{ID: a.UserID, Name: a.Name, Role: a.Role, DeviceID: a.DeviceID, PlantID: a.PlantID}, rec.UUID, nil,
+		c, err := insertExpense(ctx, tx, a.Lang, in, actor{ID: a.UserID, Name: a.Name, Roles: a.Roles, DeviceID: a.DeviceID, PlantID: a.PlantID}, rec.UUID, nil,
 			func(ai audit.Input) error {
 				ai.Summary += " (offline sync)"
 				if m, ok := ai.After.(map[string]any); ok {
@@ -109,7 +108,7 @@ func applyExpense(ctx context.Context, tx pgx.Tx, rec syncsvc.Record, a syncsvc.
 }
 
 func pullExpenses(ctx context.Context, a syncsvc.Actor, since syncsvc.Cursor) ([]syncsvc.Change, error) {
-	all := auth.Can(a.Role, "expenses.view")
+	all := a.Roles.Can("expenses.view")
 	return syncsvc.Rows(ctx, a, since, "expenses", `SELECT e.id, jsonb_build_object('id', e.id, 'number', e.number, 'date', to_char(e.date, 'YYYY-MM-DD'),
 		'category', e.category, 'department', e.department, 'plantId', e.plant_id, 'supplierId', e.supplier_id, 'supplierName', e.supplier_name,
 		'paymentMethod', e.payment_method, 'amount', e.amount, 'description', e.description, 'reference', e.reference, 'status', e.status,

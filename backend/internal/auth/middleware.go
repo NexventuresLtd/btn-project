@@ -37,7 +37,7 @@ func RequirePermission(perms ...Permission) fiber.Handler {
 			return httpx.Forbidden("error.must_change_password")
 		}
 		for _, p := range perms {
-			if Can(u.Role, p) {
+			if u.Can(p) {
 				return c.Next()
 			}
 		}
@@ -64,7 +64,7 @@ func RequireSuperAdmin() fiber.Handler {
 
 // ScopedPlantID is the only plant a plant-scoped user may touch ("" = all plants).
 func ScopedPlantID(u *User) string {
-	if UserPlantScoped(u.Role, u.PlantID) {
+	if u.All().PlantScoped(u.PlantID) {
 		if u.PlantID == "" {
 			return "__none__"
 		}

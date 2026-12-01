@@ -19,7 +19,7 @@ func (h *handler) custodians(c *fiber.Ctx) error {
 		}
 	}
 	rows, err := h.d.Pool.Query(ctx, `SELECT u.id, u.name, u.role::text, p.code FROM "User" u LEFT JOIN "Plant" p ON p.id = u."plantId"
-		WHERE u."isActive" AND u.role::text = ANY($1) ORDER BY u.name`, roles)
+		WHERE u."isActive" AND (u.role::text = ANY($1) OR u."extraRoles"::text[] && $1::text[]) ORDER BY u.name`, roles)
 	if err != nil {
 		return err
 	}

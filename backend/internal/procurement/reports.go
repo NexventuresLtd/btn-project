@@ -247,9 +247,9 @@ func buildSummary(ctx context.Context, q db.DBTX, u *auth.User, plant string) (*
 		return nil, err
 	}
 	if u.Can(permApprove) {
-		perms := auth.PermissionsFor(u.Role)
+		perms := u.All().Permissions()
 		if err := q.QueryRow(ctx, `SELECT count(*), COALESCE(SUM(r.estimated_total), 0) FROM procurement_request r WHERE ($4 = '' OR r.plant_id = $4) AND `+
-			sprintfAwait("$1", "$2", "$3"), u.ID, string(u.Role), perms, plant).Scan(&s.AwaitingMyApproval.Count, &s.AwaitingMyApproval.Value); err != nil {
+			sprintfAwait("$1", "$2", "$3"), u.ID, u.All().Strings(), perms, plant).Scan(&s.AwaitingMyApproval.Count, &s.AwaitingMyApproval.Value); err != nil {
 			return nil, err
 		}
 	}

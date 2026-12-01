@@ -227,9 +227,9 @@ func Register(r fiber.Router, d *deps.Deps) {
 // kind stays masterdata.manage).
 var catalogKinds = map[string]bool{KindProductCategory: true, KindMaterialCategory: true, KindUnit: true}
 
-// CanManage reports whether role may edit the items of kind.
-func CanManage(role auth.Role, kind string) bool {
-	return auth.Can(role, "masterdata.manage") || (catalogKinds[kind] && auth.Can(role, "catalog.manage"))
+// CanManage reports whether a person holding roles may edit the items of kind.
+func CanManage(roles auth.Roles, kind string) bool {
+	return roles.Can("masterdata.manage") || (catalogKinds[kind] && roles.Can("catalog.manage"))
 }
 
 // requireManage is the coarse guard of the write routes (and their OpenAPI permission note); kindManage, which
@@ -240,7 +240,7 @@ func requireManage() fiber.Handler {
 }
 
 func kindManage(c *fiber.Ctx) error {
-	if !CanManage(auth.MustUser(c).Role, c.Params("kind")) {
+	if !CanManage(auth.MustUser(c).All(), c.Params("kind")) {
 		return httpx.Forbidden()
 	}
 	return c.Next()
@@ -276,7 +276,7 @@ func (h *handler) list(c *fiber.Ctx) error {
 		return err
 	}
 	u := auth.MustUser(c)
-	all := c.Query("all") == "1" && CanManage(u.Role, kind)
+	all := c.Query("all") == "1" && CanManage(u.All(), kind)
 	lang := httpx.Lang(c)
 	key := kind + ":" + string(lang) + ":" + strconv.FormatBool(all) + ":" + strconv.FormatInt(Version(), 10)
 	body, err := store.GetOrLoad(httpx.Ctx(c), key, func(ctx context.Context) ([]byte, error) {

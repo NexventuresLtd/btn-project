@@ -191,7 +191,7 @@ func (c *Count) hide() {
 
 // visibleFor applies the blind rule for a user.
 func (c *Count) visibleFor(u *auth.User) {
-	if c.Blind && c.Status == Open && !auth.Can(u.Role, "stockcount.approve") {
+	if c.Blind && c.Status == Open && !u.Can("stockcount.approve") {
 		c.hide()
 	}
 }
@@ -481,19 +481,19 @@ func approve(ctx context.Context, tx pgx.Tx, lang i18n.Lang, a stock.Actor, id, 
 	if _, ok := Next(c.Status, ActApprove); !ok {
 		return c, stateErr(c, ActApprove)
 	}
-	if a.Role != auth.RoleSuperAdmin && c.SubmittedByID != nil && *c.SubmittedByID == a.UserID {
+	if !a.Roles.IsSuperAdmin() && c.SubmittedByID != nil && *c.SubmittedByID == a.UserID {
 		return c, httpx.NewKey(403, "forbidden", "stockcount.err.own_count")
 	}
 	next := stock.NextLevel(c.RequiredLevels, c.Approvals)
 	if next == nil {
 		next = &approvals.Level{Level: 1, Permission: "stockcount.approve"}
 	}
-	if !stock.CanApproveLevel(a.Role, *next, "stockcount.approve") {
+	if !stock.CanApproveLevel(a.Roles, *next, "stockcount.approve") {
 		return c, httpx.NewKey(403, "forbidden", "stock.err.level_required", "level", next.Label)
 	}
 	now := db.Now()
 	prior := c.Approvals
-	c.Approvals = stock.ApproveFrom(c.RequiredLevels, c.Approvals, *next, a.Role, "stockcount.approve", stock.Approval{UserID: a.UserID, Name: a.Name, At: now})
+	c.Approvals = stock.ApproveFrom(c.RequiredLevels, c.Approvals, *next, a.Roles, "stockcount.approve", stock.Approval{UserID: a.UserID, Name: a.Name, At: now})
 	final := stock.NextLevel(c.RequiredLevels, c.Approvals) == nil
 	posted := 0
 	if final {
@@ -505,7 +505,7 @@ func approve(ctx context.Context, tx pgx.Tx, lang i18n.Lang, a stock.Actor, id, 
 		if err != nil {
 			return c, err
 		}
-		c.Approvals = stock.ApproveFrom(c.RequiredLevels, stock.DecodeApprovals(stock.MustJSON(prior)), *next, a.Role, "stockcount.approve",
+		c.Approvals = stock.ApproveFrom(c.RequiredLevels, stock.DecodeApprovals(stock.MustJSON(prior)), *next, a.Roles, "stockcount.approve",
 			stock.Approval{UserID: a.UserID, Name: a.Name, At: now})
 		date := dates.MustParseISO(c.CountDate)
 		touched := map[stock.ItemKind][]string{}
@@ -638,17 +638,17 @@ func actionsFor(u *auth.User, c Count) []string {
 	inScope := scope == "" || scope == c.PlantID
 	switch c.Status {
 	case Open:
-		if auth.Can(u.Role, "stockcount.record") && inScope {
+		if u.Can("stockcount.record") && inScope {
 			out = append(out, ActCount, ActSubmit, ActCancel)
 		}
 	case Submitted:
-		if auth.Can(u.Role, "stockcount.approve") && (u.Role == auth.RoleSuperAdmin || c.SubmittedByID == nil || *c.SubmittedByID != u.ID) {
-			if n := stock.NextLevel(c.RequiredLevels, c.Approvals); n == nil || stock.CanApproveLevel(u.Role, *n, "stockcount.approve") {
+		if u.Can("stockcount.approve") && (u.Role == auth.RoleSuperAdmin || c.SubmittedByID == nil || *c.SubmittedByID != u.ID) {
+			if n := stock.NextLevel(c.RequiredLevels, c.Approvals); n == nil || stock.CanApproveLevel(u.All(), *n, "stockcount.approve") {
 				out = append(out, ActApprove)
 			}
 			out = append(out, ActReject)
 		}
-		if (auth.Can(u.Role, "stockcount.record") || auth.Can(u.Role, "stockcount.approve")) && inScope {
+		if (u.Can("stockcount.record") || u.Can("stockcount.approve")) && inScope {
 			out = append(out, ActCancel)
 		}
 	}

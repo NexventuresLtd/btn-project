@@ -44,6 +44,7 @@
   "dataexport.col.authorized_at": "Igihe byemerewe",
   "dataexport.col.paid_at": "Igihe byishyuwe",
   "dataexport.col.role": "Uruhare",
+  "dataexport.col.extra_roles": "Inshingano z'inyongera",
   "dataexport.col.language": "Ururimi",
   "dataexport.col.last_login": "Igihe aheruka kwinjira",
   "dataexport.table.income": "Inyandiko z'ibyinjiye",

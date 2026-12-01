@@ -44,6 +44,7 @@
   "dataexport.col.authorized_at": "የተፈቀደበት",
   "dataexport.col.paid_at": "የተከፈለበት",
   "dataexport.col.role": "ሚና",
+  "dataexport.col.extra_roles": "ተጨማሪ ሚናዎች",
   "dataexport.col.language": "ቋንቋ",
   "dataexport.col.last_login": "የመጨረሻ መግቢያ",
   "dataexport.table.income": "የገቢ መዝገቦች",

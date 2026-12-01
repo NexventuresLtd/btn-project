@@ -337,8 +337,8 @@ type runResult struct {
 }
 
 func loadCandidates(ctx context.Context, d *deps.Deps, s Schedule) ([]Candidate, error) {
-	rows, err := d.Pool.Query(ctx, `SELECT id, email, name, role::text, COALESCE("plantId",''), COALESCE(language,'') FROM "User"
-		WHERE "isActive" AND (id = ANY($1) OR role::text = ANY($2))`, s.RecipientUserIDs, s.RecipientRoles)
+	rows, err := d.Pool.Query(ctx, `SELECT id, email, name, role::text, "extraRoles"::text[], COALESCE("plantId",''), COALESCE(language,'') FROM "User"
+		WHERE "isActive" AND (id = ANY($1) OR role::text = ANY($2) OR "extraRoles"::text[] && $2::text[])`, s.RecipientUserIDs, s.RecipientRoles)
 	if err != nil {
 		return nil, err
 	}
@@ -346,7 +346,7 @@ func loadCandidates(ctx context.Context, d *deps.Deps, s Schedule) ([]Candidate,
 	var out []Candidate
 	for rows.Next() {
 		var c Candidate
-		if err := rows.Scan(&c.UserID, &c.Email, &c.Name, &c.Role, &c.PlantID, &c.Lang); err != nil {
+		if err := rows.Scan(&c.UserID, &c.Email, &c.Name, &c.Role, &c.Extra, &c.PlantID, &c.Lang); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -411,6 +411,9 @@ func processRun(ctx context.Context, d *deps.Deps, r claimed, now time.Time) (re
 			identity, gk = superID, "system"
 		} else {
 			gk = "role:" + x.Role
+			if x.Roles != "" {
+				gk = "role:" + x.Roles
+			}
 		}
 		gk += "|" + x.Lang + "|" + x.PlantID
 		g := groups[gk]

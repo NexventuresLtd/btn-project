@@ -32,7 +32,7 @@ func registerSync() {
 
 // SyncActor converts a sync actor.
 func SyncActor(a syncsvc.Actor) Actor {
-	return Actor{UserID: a.UserID, Name: a.Name, Role: a.Role, DeviceID: a.DeviceID, IP: a.IP}
+	return Actor{UserID: a.UserID, Name: a.Name, Roles: a.Roles, DeviceID: a.DeviceID, IP: a.IP}
 }
 
 func applyStockRecord(ctx context.Context, tx pgx.Tx, rec syncsvc.Record, a syncsvc.Actor) syncsvc.Result {

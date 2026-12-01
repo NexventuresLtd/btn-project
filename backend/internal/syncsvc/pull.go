@@ -78,7 +78,7 @@ func ParseCursor(s string) (Cursor, error) {
 }
 
 func scopeFingerprint(a Actor, names []string) string {
-	h := sha256.Sum256([]byte(string(a.Role) + "|" + a.ScopedPlantID() + "|" + strings.Join(names, ",")))
+	h := sha256.Sum256([]byte(strings.Join(a.Roles.Strings(), "+") + "|" + a.ScopedPlantID() + "|" + strings.Join(names, ",")))
 	return hex.EncodeToString(h[:6])
 }
 
@@ -162,7 +162,7 @@ func allowed(a Actor, perms []auth.Permission) bool {
 		return true
 	}
 	for _, p := range perms {
-		if auth.Can(a.Role, p) {
+		if a.Roles.Can(p) {
 			return true
 		}
 	}
@@ -320,7 +320,7 @@ func (m *module) pull(c *fiber.Ctx) error {
 // Pull computes one page of changes for u (exported for tests/tools).
 func (m *module) Pull(ctx context.Context, c *fiber.Ctx, u *auth.User, since Cursor, limit int, only map[string]bool) (*PullResult, error) {
 	var res *PullResult
-	snap := auth.PermSnapshot{Role: u.Role, PlantID: u.PlantID, Permissions: auth.PermissionsFor(u.Role)}
+	snap := auth.SnapshotOf(u)
 	// Step 1 (before the snapshot): raise the watermark to the live xmax M, then list the sync-lock holders.
 	var wm string
 	var holders []string

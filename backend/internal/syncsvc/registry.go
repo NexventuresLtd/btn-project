@@ -110,7 +110,7 @@ type Actor struct {
 	UserID      string
 	Name        string
 	Email       string
-	Role        auth.Role // current
+	Roles       auth.Roles // current role set (main role first)
 	PlantID     string    // current
 	Captured    auth.PermSnapshot
 	DeviceID    string // client device id
@@ -125,17 +125,17 @@ type Actor struct {
 
 // User returns the current identity as an *auth.User (for auth.PlantFilter / AssertPlantAccess helpers).
 func (a Actor) User() *auth.User {
-	return &auth.User{ID: a.UserID, Name: a.Name, Email: a.Email, Role: a.Role, PlantID: a.PlantID, DeviceID: a.DeviceID, DeviceRowID: a.DeviceRowID}
+	return &auth.User{ID: a.UserID, Name: a.Name, Email: a.Email, Role: a.Roles.Main(), Roles: a.Roles, PlantID: a.PlantID, DeviceID: a.DeviceID, DeviceRowID: a.DeviceRowID}
 }
 
 // Can is true when the permission is held now AND was held at capture time.
 func (a Actor) Can(p auth.Permission) bool {
-	return auth.Can(a.Role, p) && a.CapturedCan(p)
+	return a.Roles.Can(p) && a.CapturedCan(p)
 }
 
 // CapturedCan reports whether the capture-time snapshot held p.
 func (a Actor) CapturedCan(p auth.Permission) bool {
-	if a.Captured.Role == auth.RoleSuperAdmin {
+	if a.Captured.All().IsSuperAdmin() {
 		return true
 	}
 	for _, x := range a.Captured.Permissions {
@@ -155,7 +155,7 @@ func (a Actor) AssertPlant(plantID string) *Result {
 		r := Reject(ReasonSiteScope, i18n.T(a.Lang, "error.plant_scope"))
 		return &r
 	}
-	if auth.UserPlantScoped(a.Captured.Role, a.Captured.PlantID) && a.Captured.PlantID != plantID {
+	if a.Captured.All().PlantScoped(a.Captured.PlantID) && a.Captured.PlantID != plantID {
 		r := Reject(ReasonSiteScope, i18n.T(a.Lang, "error.plant_scope"))
 		return &r
 	}

@@ -160,22 +160,22 @@ type CatalogGroup struct {
 	Reports []Entry `json:"reports"`
 }
 
-func canAnyPerm(role auth.Role, ps []string) bool {
+func canAnyPerm(roles auth.Roles, ps []string) bool {
 	for _, p := range ps {
-		if auth.Can(role, auth.Permission(p)) {
+		if roles.Can(auth.Permission(p)) {
 			return true
 		}
 	}
 	return false
 }
 
-// CatalogFor lists the reports a role may open, grouped in a fixed order; empty groups are omitted.
-func CatalogFor(role auth.Role, lang i18n.Lang) []CatalogGroup {
+// CatalogFor lists the reports a person holding roles may open, grouped in a fixed order; empty groups are omitted.
+func CatalogFor(roles auth.Roles, lang i18n.Lang) []CatalogGroup {
 	out := []CatalogGroup{}
 	for _, g := range Groups {
 		list := []Entry{}
 		for _, x := range catalog {
-			if x.Group != g || !canAnyPerm(role, x.Permissions) {
+			if x.Group != g || !canAnyPerm(roles, x.Permissions) {
 				continue
 			}
 			x.Title = i18n.T(lang, "reports.cat."+x.Key+".title")

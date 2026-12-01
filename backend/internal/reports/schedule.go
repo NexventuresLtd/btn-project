@@ -314,6 +314,7 @@ func WageSlots(s Schedule, periods []WagePeriod, now time.Time) []struct{ Slot, 
 // Candidate is a user considered as a recipient.
 type Candidate struct {
 	UserID, Email, Name, Role, PlantID, Lang string
+	Extra                                    []string // extra roles
 }
 
 // Recipient is a resolved recipient: render identity group + delivery status.
@@ -322,6 +323,7 @@ type Recipient struct {
 	Name    string `json:"name"`
 	UserID  string `json:"userId,omitempty"`
 	Role    string `json:"role,omitempty"`
+	Roles   string `json:"roles,omitempty"` // every role held, "+"-joined (render identities are grouped by it)
 	Lang    string `json:"lang"`
 	PlantID string `json:"plantId,omitempty"` // site the report is filtered to for this recipient
 	Status  string `json:"status"`            // pending | sent | failed | skipped
@@ -357,11 +359,12 @@ func ResolveRecipients(def Def, s Schedule, users []Candidate) []Recipient {
 			continue
 		}
 		seen[key] = true
-		r := Recipient{Email: u.Email, Name: u.Name, UserID: u.UserID, Role: u.Role, Lang: lang(u.Lang), PlantID: s.plant(), Status: "pending"}
-		role := auth.Role(u.Role)
+		roles := auth.RolesOf(auth.Role(u.Role), u.Extra...)
+		r := Recipient{Email: u.Email, Name: u.Name, UserID: u.UserID, Role: u.Role, Roles: strings.Join(roles.Strings(), "+"), Lang: lang(u.Lang),
+			PlantID: s.plant(), Status: "pending"}
 		allowed := false
 		for _, p := range def.Perms {
-			if auth.Can(role, p) {
+			if roles.Can(p) {
 				allowed = true
 				break
 			}
@@ -369,7 +372,7 @@ func ResolveRecipients(def Def, s Schedule, users []Candidate) []Recipient {
 		switch {
 		case !allowed:
 			r.Status, r.Reason = "skipped", "no_permission"
-		case auth.UserPlantScoped(role, u.PlantID):
+		case roles.PlantScoped(u.PlantID):
 			if s.plant() != "" && s.plant() != u.PlantID {
 				r.Status, r.Reason = "skipped", "other_site"
 			}

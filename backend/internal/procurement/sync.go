@@ -16,7 +16,6 @@ import (
 	"fmt"
 
 	"btn-ops/internal/audit"
-	"btn-ops/internal/auth"
 	"btn-ops/internal/dates"
 	"btn-ops/internal/db"
 	"btn-ops/internal/i18n"
@@ -101,7 +100,7 @@ func applyRequest(ctx context.Context, tx pgx.Tx, rec syncsvc.Record, a syncsvc.
 		if err != nil {
 			return syncsvc.Reject(syncsvc.ReasonHandlerError, err.Error())
 		}
-		if to, _, err = submitCore(ctx, tx, r, a.Role, a.UserID); err != nil {
+		if to, _, err = submitCore(ctx, tx, r, a.Roles, a.UserID); err != nil {
 			return syncsvc.FromError(lang, err)
 		}
 	}
@@ -121,7 +120,7 @@ func applyRequest(ctx context.Context, tx pgx.Tx, rec syncsvc.Record, a syncsvc.
 }
 
 func pullRequests(ctx context.Context, a syncsvc.Actor, since syncsvc.Cursor) ([]syncsvc.Change, error) {
-	seesSite := auth.Can(a.Role, permView) || auth.Can(a.Role, permApprove) || auth.Can(a.Role, permManage)
+	seesSite := a.Roles.Can(permView) || a.Roles.Can(permApprove) || a.Roles.Can(permManage)
 	return syncsvc.Rows(ctx, a, since, SyncPullEntity, `SELECT r.id, jsonb_build_object('id', r.id, 'number', r.number, 'status', r.status, 'plantId', r.plant_id,
 		'department', r.department, 'requiredDate', to_char(r.required_date, 'YYYY-MM-DD'), 'justification', r.justification, 'estimatedTotal', r.estimated_total,
 		'preferredSupplierId', r.preferred_supplier_id, 'source', r.source, 'requestedById', r.requested_by_id, 'createdAt', r.created_at, 'updatedAt', r.updated_at,

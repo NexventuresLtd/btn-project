@@ -147,7 +147,7 @@ func catOrder(c string) int {
 type Audience struct {
 	UserIDs    []string        // explicit users
 	Permission auth.Permission // users whose role holds this permission (SUPER_ADMIN holds all)
-	Role       auth.Role       // users with this role
+	Role       auth.Role       // users holding this role (main or extra)
 	// PlantID limits Permission/Role recipients by site: users pinned to ANOTHER site are excluded,
 	// users who see every site (managers, HQ) are kept.
 	PlantID string
@@ -206,6 +206,7 @@ func Send(ctx context.Context, q db.DBTX, n Notification) error {
 
 type recipient struct {
 	id, email, name, lang, role, plant string
+	extra                              []string // extra roles
 	prefInApp, prefEmail               *bool
 	explicit                           bool
 }
@@ -382,9 +383,9 @@ func resolve(ctx context.Context, q db.DBTX, event string, a Audience) ([]recipi
 	for _, id := range ids {
 		explicit[id] = true
 	}
-	rows, err := q.Query(ctx, `SELECT u.id, u.email, u.name, u.language, u.role::text, COALESCE(u."plantId", ''), p.in_app, p.email
+	rows, err := q.Query(ctx, `SELECT u.id, u.email, u.name, u.language, u.role::text, u."extraRoles"::text[], COALESCE(u."plantId", ''), p.in_app, p.email
 		FROM "User" u LEFT JOIN notification_preference p ON p.user_id = u.id AND p.event = $1
-		WHERE u."isActive" AND (u.id = ANY($2) OR u.role::text = ANY($3))
+		WHERE u."isActive" AND (u.id = ANY($2) OR u.role::text = ANY($3) OR u."extraRoles"::text[] && $3::text[])
 		ORDER BY u.id`, event, ids, roles)
 	if err != nil {
 		return nil, err
@@ -393,14 +394,14 @@ func resolve(ctx context.Context, q db.DBTX, event string, a Audience) ([]recipi
 	var out []recipient
 	for rows.Next() {
 		var r recipient
-		if err := rows.Scan(&r.id, &r.email, &r.name, &r.lang, &r.role, &r.plant, &r.prefInApp, &r.prefEmail); err != nil {
+		if err := rows.Scan(&r.id, &r.email, &r.name, &r.lang, &r.role, &r.extra, &r.plant, &r.prefInApp, &r.prefEmail); err != nil {
 			return nil, err
 		}
 		if except[r.id] {
 			continue
 		}
 		r.explicit = explicit[r.id]
-		if !r.explicit && a.PlantID != "" && auth.UserPlantScoped(auth.Role(r.role), r.plant) && r.plant != a.PlantID {
+		if !r.explicit && a.PlantID != "" && auth.RolesOf(auth.Role(r.role), r.extra...).PlantScoped(r.plant) && r.plant != a.PlantID {
 			continue // pinned to another site
 		}
 		out = append(out, r)

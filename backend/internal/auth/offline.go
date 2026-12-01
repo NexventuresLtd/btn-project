@@ -241,7 +241,7 @@ func (s *Service) offlinePackage(c *fiber.Ctx) error {
 			plant = &u.PlantID
 		}
 		if _, err := tx.Exec(ctx, `UPDATE device SET offline_issued_at=$2, offline_expires_at=$3, perm_snapshot=$4 WHERE id=$1`,
-			u.DeviceRowID, pkg.IssuedAt, pkg.ExpiresAt, permSnapshot(u.Role, plant)); err != nil {
+			u.DeviceRowID, pkg.IssuedAt, pkg.ExpiresAt, permSnapshot(u.All(), plant)); err != nil {
 			return err
 		}
 		return audit.Record(c, tx, audit.Input{Action: "auth.offline_package", Entity: "Device", EntityID: u.DeviceRowID,

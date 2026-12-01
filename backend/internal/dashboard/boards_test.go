@@ -39,24 +39,24 @@ func TestBoardSelectionByRole(t *testing.T) {
 		if got := dashboard.DefaultBoard(role); got != want {
 			t.Fatalf("%s default %s want %s", role, got, want)
 		}
-		if !dashboard.BoardAllowed(role, want) {
+		if !dashboard.BoardAllowed(auth.Roles{role}, want) {
 			t.Fatalf("%s cannot open its own board", role)
 		}
 	}
-	if got := dashboard.BoardsFor(auth.RoleSuperAdmin); len(got) != len(dashboard.BoardKeys) {
+	if got := dashboard.BoardsFor(auth.Roles{auth.RoleSuperAdmin}); len(got) != len(dashboard.BoardKeys) {
 		t.Fatalf("super admin boards %v", got)
 	}
 	// a multi-role manager can switch; a supervisor cannot open the finance or admin boards
 	// (SRS §8: Top Mgt approves finance and procurement, reads production — so no Production Manager board)
-	if gm := dashboard.BoardsFor(auth.RoleGeneralManager); !slices.Contains(gm, "finance") || slices.Contains(gm, "production") {
+	if gm := dashboard.BoardsFor(auth.Roles{auth.RoleGeneralManager}); !slices.Contains(gm, "finance") || slices.Contains(gm, "production") {
 		t.Fatalf("gm %v", gm)
 	}
 	for _, b := range []string{"executive", "finance", "admin", "procurement"} {
-		if dashboard.BoardAllowed(auth.RoleSupervisor, b) {
+		if dashboard.BoardAllowed(auth.Roles{auth.RoleSupervisor}, b) {
 			t.Fatalf("supervisor may open %s", b)
 		}
 	}
-	if dashboard.BoardAllowed(auth.RoleFinanceManager, "admin") || dashboard.BoardAllowed(auth.RoleOperator, "production") {
+	if dashboard.BoardAllowed(auth.Roles{auth.RoleFinanceManager}, "admin") || dashboard.BoardAllowed(auth.Roles{auth.RoleOperator}, "production") {
 		t.Fatal("over-broad access")
 	}
 }

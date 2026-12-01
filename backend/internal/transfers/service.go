@@ -249,17 +249,17 @@ func approve(ctx context.Context, tx pgx.Tx, lang i18n.Lang, a stock.Actor, id, 
 	if _, ok := Next(t.Status, ActApprove); !ok {
 		return t, stateErr(t, ActApprove)
 	}
-	if a.Role != auth.RoleSuperAdmin && t.RequestedByID != nil && *t.RequestedByID == a.UserID {
+	if !a.Roles.IsSuperAdmin() && t.RequestedByID != nil && *t.RequestedByID == a.UserID {
 		return t, httpx.NewKey(403, "forbidden", "transfers.err.own_request")
 	}
 	next := stock.NextLevel(t.RequiredLevels, t.Approvals)
 	if next == nil {
 		next = &approvals.Level{Level: 1, Permission: "transfers.approve"}
 	}
-	if !stock.CanApproveLevel(a.Role, *next, "transfers.approve") {
+	if !stock.CanApproveLevel(a.Roles, *next, "transfers.approve") {
 		return t, httpx.NewKey(403, "forbidden", "stock.err.level_required", "level", next.Label)
 	}
-	if a.Role != auth.RoleSuperAdmin && approvedBy(t, a.UserID) {
+	if !a.Roles.IsSuperAdmin() && approvedBy(t, a.UserID) {
 		// one decision per person: a later level this person could approve was already covered by that decision
 		// (stock.ApproveFrom), so reaching here means the remaining level needs someone else
 		return t, httpx.NewKey(403, "forbidden", "transfers.err.already_approved")
@@ -268,7 +268,7 @@ func approve(ctx context.Context, tx pgx.Tx, lang i18n.Lang, a stock.Actor, id, 
 	// §7.2 "approved by the Production Manager or per threshold": every level is held by the PM role under SRS §8 and
 	// BTN has one PM, so his decision covers the consecutive levels his role satisfies (no deadlock); a threshold
 	// level naming another role still needs that person.
-	t.Approvals = stock.ApproveFrom(t.RequiredLevels, t.Approvals, *next, a.Role, "transfers.approve", stock.Approval{UserID: a.UserID, Name: a.Name, At: now})
+	t.Approvals = stock.ApproveFrom(t.RequiredLevels, t.Approvals, *next, a.Roles, "transfers.approve", stock.Approval{UserID: a.UserID, Name: a.Name, At: now})
 	final := stock.NextLevel(t.RequiredLevels, t.Approvals) == nil
 	if final {
 		_, err = tx.Exec(ctx, `UPDATE stock_transfer SET status='APPROVED', approvals=$2, approved_by_id=$3, approved_at=$4, updated_at=$4 WHERE id=$1`,
@@ -339,7 +339,7 @@ func cancel(ctx context.Context, tx pgx.Tx, a stock.Actor, id, reason string) (T
 	}
 	// the requester may withdraw their own request; otherwise an approver
 	own := t.RequestedByID != nil && *t.RequestedByID == a.UserID
-	if !own && !auth.Can(a.Role, "transfers.approve") {
+	if !own && !a.Roles.Can("transfers.approve") {
 		return t, httpx.Forbidden()
 	}
 	now := db.Now()
@@ -682,12 +682,12 @@ func approvedBy(t Transfer, userID string) bool {
 func actionsFor(u *auth.User, t Transfer) []string {
 	out := []string{}
 	scope := auth.ScopedPlantID(u)
-	can := func(p auth.Permission) bool { return auth.Can(u.Role, p) }
+	can := func(p auth.Permission) bool { return u.Can(p) }
 	own := t.RequestedByID != nil && *t.RequestedByID == u.ID
 	switch t.Status {
 	case Requested:
 		if can("transfers.approve") && (!own || u.Role == auth.RoleSuperAdmin) {
-			if n := stock.NextLevel(t.RequiredLevels, t.Approvals); (n == nil || stock.CanApproveLevel(u.Role, *n, "transfers.approve")) &&
+			if n := stock.NextLevel(t.RequiredLevels, t.Approvals); (n == nil || stock.CanApproveLevel(u.All(), *n, "transfers.approve")) &&
 				(u.Role == auth.RoleSuperAdmin || !approvedBy(t, u.ID)) {
 				out = append(out, ActApprove)
 			}

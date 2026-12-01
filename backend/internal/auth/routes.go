@@ -53,6 +53,7 @@ type UserPayload struct {
 	Name               string      `json:"name"`
 	Role               Role        `json:"role"`
 	RoleLabel          string      `json:"roleLabel"`
+	Roles              Roles       `json:"roles"` // main role first, then the extra roles
 	Plant              *PlantRef   `json:"plant"`
 	MustChangePassword bool        `json:"mustChangePassword"`
 	LastLoginAt        *time.Time  `json:"lastLoginAt"`
@@ -72,10 +73,11 @@ type PlantRef struct {
 func (s *Service) userPayload(ctx context.Context, lang i18n.Lang, userID string) (*UserPayload, error) {
 	var p UserPayload
 	var pid, pcode, pname *string
-	err := s.Pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role::text, u."mustChangePassword", u."lastLoginAt", u.language,
+	var extra []string
+	err := s.Pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role::text, u."extraRoles"::text[], u."mustChangePassword", u."lastLoginAt", u.language,
 		p.id, p.code, p.name, (SELECT count(*) FROM passkey k WHERE k.user_id=u.id)
 		FROM "User" u LEFT JOIN "Plant" p ON p.id=u."plantId" WHERE u.id=$1`, userID).
-		Scan(&p.ID, &p.Email, &p.Name, &p.Role, &p.MustChangePassword, &p.LastLoginAt, &p.Language, &pid, &pcode, &pname, &p.PasskeyCount)
+		Scan(&p.ID, &p.Email, &p.Name, &p.Role, &extra, &p.MustChangePassword, &p.LastLoginAt, &p.Language, &pid, &pcode, &pname, &p.PasskeyCount)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +85,8 @@ func (s *Service) userPayload(ctx context.Context, lang i18n.Lang, userID string
 		p.Plant = &PlantRef{ID: *pid, Code: *pcode, Name: *pname}
 	}
 	p.RoleLabel = i18n.T(lang, "role."+string(p.Role))
-	p.Permissions = PermissionsFor(p.Role)
+	p.Roles = RolesOf(p.Role, extra...)
+	p.Permissions = p.Roles.Permissions()
 	return &p, nil
 }
 

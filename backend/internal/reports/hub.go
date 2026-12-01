@@ -155,7 +155,7 @@ func BuildHub(ctx context.Context, pool *pgxpool.Pool, u *auth.User, lang i18n.L
 		var p dashboard.PlantRef
 		if err := pool.QueryRow(ctx, `SELECT id, code, name FROM "Plant" WHERE id = $1`, plant).Scan(&p.ID, &p.Code, &p.Name); err == nil {
 			d.Plant = &p
-		} else if !auth.UserPlantScoped(u.Role, u.PlantID) {
+		} else if !u.All().PlantScoped(u.PlantID) {
 			return nil, httpx.BadRequest("dashboard.unknown_plant", map[string]string{"plantId": i18n.T(lang, "dashboard.unknown_plant")})
 		}
 	}

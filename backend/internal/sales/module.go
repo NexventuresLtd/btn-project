@@ -224,7 +224,7 @@ func (h *handler) meta(c *fiber.Ctx) error {
 // canApproveDiscount: the Production Manager (order approver under SRS §8, besides Sales) and the Super Administrator
 // confirm below-limit prices.
 func canApproveDiscount(u *auth.User) bool {
-	return u.Role == auth.RoleProductionManager || u.IsSuperAdmin()
+	return u.Has(auth.RoleProductionManager) || u.IsSuperAdmin()
 }
 
 // ───────────────────────────── customers & receivables ─────────────────────────────

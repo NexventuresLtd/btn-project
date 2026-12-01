@@ -5,6 +5,7 @@ import { Card, ErrorState, FilterBar, PageHeader, ExportMenu, PdfButton, Spinner
 import { cn } from "@/lib/cn";
 import { formatDate, TIMEZONE, todayISO } from "@/lib/dates";
 import { localeOf, useT, type T } from "@/i18n";
+import { userRoles } from "@/lib/scope";
 import { formatInt, formatRWF } from "@/lib/format";
 import { PasskeyBanner } from "@/components/PasskeyBanner";
 import { useDashboard, type Dashboard, type Kpi, type KpiKey } from "./api";
@@ -125,7 +126,7 @@ export function DashboardPage() {
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>{longDate()}</span>
             <span className="text-slate-300">·</span>
-            <span>{user ? tx(`enums.role.${user.role}`, undefined, user.roleLabel) : null}{user?.plant ? ` · ${user.plant.code}` : ""}</span>
+            <span>{user ? userRoles(user).map((r) => tx(`enums.role.${r}`, undefined, r === user.role ? user.roleLabel : r)).join(", ") : null}{user?.plant ? ` · ${user.plant.code}` : ""}</span>
           </span>
         }
         actions={can("reports.view") ? <div className="flex flex-wrap items-center gap-2"><PdfButton path="/reports/pdf/management" params={{ from: filters.from, to: filters.to, plantId: filters.plantId || undefined }} label={t("dashboard.managementPdf")} variant="primary" /><ExportMenu path="/dashboard" params={{ from: filters.from, to: filters.to, plantId: filters.plantId || undefined }} /></div> : null}

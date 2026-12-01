@@ -114,7 +114,7 @@ export function offlineQueryFn<T>(cacheKey: string, fetcher: (signal?: AbortSign
 }
 
 /** Cache scope of a user: the store is already per user; the site they are pinned to is part of every key too. */
-export function cacheScope(user: { id: string; role: string; plant?: { id: string } | null } | null | undefined): string {
+export function cacheScope(user: { id: string; role: string; roles?: string[] | null; plant?: { id: string } | null } | null | undefined): string {
   return `u=${user?.id ?? "-"}|site=${pinnedPlantId(user) ?? "all"}`;
 }
 

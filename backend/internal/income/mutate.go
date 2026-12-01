@@ -53,7 +53,7 @@ func escalatedVerifier(u *auth.User, r *row) bool {
 	if u.ID == r.CreatedByID || r.CreatedByRole == nil {
 		return false
 	}
-	topMgt := u.Role == auth.RoleGeneralManager || u.Role == auth.RoleManagingDirector
+	topMgt := u.All().HasAny(auth.RoleGeneralManager, auth.RoleManagingDirector)
 	return topMgt && auth.Can(auth.Role(*r.CreatedByRole), "income.verify")
 }
 

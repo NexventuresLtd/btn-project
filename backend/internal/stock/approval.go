@@ -56,12 +56,12 @@ func NextLevel(required []approvals.Level, done []Approval) *approvals.Level {
 // name the Production Manager). One decision per person: with BTN's org chart (one holder per role) a chain whose
 // levels all belong to one role is decided in one step instead of deadlocking on "a different person per level",
 // while a level that needs another role still waits for that role. The requester never approves (callers check).
-func ApproveFrom(required []approvals.Level, done []Approval, next approvals.Level, role auth.Role, basePerm auth.Permission, ap Approval) []Approval {
+func ApproveFrom(required []approvals.Level, done []Approval, next approvals.Level, roles auth.Roles, basePerm auth.Permission, ap Approval) []Approval {
 	ap.Level, ap.Label = next.Level, next.Label
 	done = append(done, ap)
 	for {
 		n := NextLevel(required, done)
-		if n == nil || !CanApproveLevel(role, *n, basePerm) {
+		if n == nil || !CanApproveLevel(roles, *n, basePerm) {
 			return done
 		}
 		ap.Level, ap.Label = n.Level, n.Label
@@ -69,9 +69,9 @@ func ApproveFrom(required []approvals.Level, done []Approval, next approvals.Lev
 	}
 }
 
-// CanApproveLevel: the user's role satisfies the level and holds basePerm (the module's approve permission).
-func CanApproveLevel(role auth.Role, l approvals.Level, basePerm auth.Permission) bool {
-	return auth.Can(role, basePerm) && l.Satisfies(role)
+// CanApproveLevel: one of the user's roles satisfies the level and they hold basePerm (the module's approve permission).
+func CanApproveLevel(roles auth.Roles, l approvals.Level, basePerm auth.Permission) bool {
+	return roles.Can(basePerm) && l.Satisfies(roles)
 }
 
 // DecodeLevels / DecodeApprovals read the JSON columns.

@@ -36,7 +36,7 @@ type handler struct{ d *deps.Deps }
 // catalog: the PDF reports this user may open, grouped. Paths exclude the /api prefix.
 func (h *handler) catalog(c *fiber.Ctx) error {
 	u := auth.MustUser(c)
-	return httpx.JSONCached(c, fiber.Map{"groups": CatalogFor(u.Role, httpx.Lang(c))}, "private, no-cache")
+	return httpx.JSONCached(c, fiber.Map{"groups": CatalogFor(u.All(), httpx.Lang(c))}, "private, no-cache")
 }
 
 func (h *handler) management(c *fiber.Ctx) error {

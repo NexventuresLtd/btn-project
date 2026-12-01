@@ -87,19 +87,25 @@ func DefaultBoard(role auth.Role) string {
 	return BoardExecutive
 }
 
-// BoardAllowed reports whether a role may open a board.
-func BoardAllowed(role auth.Role, key string) bool {
+// BoardAllowed reports whether a person holding roles may open a board: it is the home board of one of the roles,
+// or the roles together hold one of its permission groups.
+func BoardAllowed(roles auth.Roles, key string) bool {
 	d, ok := boardDefs[key]
 	if !ok {
 		return false
 	}
-	if role == auth.RoleSuperAdmin || DefaultBoard(role) == key {
+	if roles.IsSuperAdmin() {
 		return true
+	}
+	for _, r := range roles {
+		if DefaultBoard(r) == key {
+			return true
+		}
 	}
 	for _, grp := range d.access {
 		all := true
 		for _, p := range grp {
-			if !auth.Can(role, p) {
+			if !roles.Can(p) {
 				all = false
 				break
 			}
@@ -111,11 +117,11 @@ func BoardAllowed(role auth.Role, key string) bool {
 	return false
 }
 
-// BoardsFor lists the boards a role may open (display order).
-func BoardsFor(role auth.Role) []string {
+// BoardsFor lists the boards a person holding roles may open (display order).
+func BoardsFor(roles auth.Roles) []string {
 	out := []string{}
 	for _, k := range BoardKeys {
-		if BoardAllowed(role, k) {
+		if BoardAllowed(roles, k) {
 			out = append(out, k)
 		}
 	}
@@ -258,9 +264,9 @@ func canAny(u *auth.User, ps []auth.Permission) (string, bool) {
 	return "", false
 }
 
-func boardRefs(lang i18n.Lang, role auth.Role) []BoardRef {
+func boardRefs(lang i18n.Lang, roles auth.Roles) []BoardRef {
 	out := []BoardRef{}
-	for _, k := range BoardsFor(role) {
+	for _, k := range BoardsFor(roles) {
 		out = append(out, BoardRef{Key: k, Title: i18n.T(lang, "dashboard.board."+k+".title"), Description: i18n.T(lang, "dashboard.board."+k+".description")})
 	}
 	return out
@@ -272,16 +278,16 @@ func BuildBoard(ctx context.Context, pool *pgxpool.Pool, u *auth.User, lang i18n
 	if !ok {
 		return nil, httpx.NotFound("dashboard.board")
 	}
-	if !BoardAllowed(u.Role, key) {
+	if !BoardAllowed(u.All(), key) {
 		return nil, httpx.Forbidden("dashboard.board_forbidden")
 	}
 	plant := auth.PlantFilter(u, in.PlantID)
 	rg := dates.ResolveRange(in.From, in.To)
 	e := &env{pool: pool, u: u, lang: lang, plant: plant, from: rg.From, to: rg.To, today: dates.MustParseISO(dates.TodayISO())}
 	b := &Board{Key: key, Title: i18n.T(lang, "dashboard.board."+key+".title"), Description: i18n.T(lang, "dashboard.board."+key+".description"),
-		Default: DefaultBoard(u.Role), Boards: boardRefs(lang, u.Role), Today: dates.ToISO(e.today),
+		Default: DefaultBoard(u.Role), Boards: boardRefs(lang, u.All()), Today: dates.ToISO(e.today),
 		Range:       RangeOut{From: rg.FromISO, To: rg.ToISO, Days: RangeDays(rg.From, rg.To), Granularity: GranularityFor(RangeDays(rg.From, rg.To))},
-		PlantScoped: auth.UserPlantScoped(u.Role, u.PlantID), GeneratedAt: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Widgets: []Widget{}}
+		PlantScoped: u.All().PlantScoped(u.PlantID), GeneratedAt: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Widgets: []Widget{}}
 	if plant != "" {
 		plants, err := loadPlants(ctx, pool, plant)
 		if err != nil {
@@ -345,7 +351,7 @@ func InvalidateBoards() { boardCache.InvalidatePrefix("") }
 func (h *handler) boards(c *fiber.Ctx) error {
 	u := auth.MustUser(c)
 	lang := httpx.Lang(c)
-	return httpx.JSONCached(c, fiber.Map{"default": DefaultBoard(u.Role), "boards": boardRefs(lang, u.Role)}, "private, no-cache")
+	return httpx.JSONCached(c, fiber.Map{"default": DefaultBoard(u.Role), "boards": boardRefs(lang, u.All())}, "private, no-cache")
 }
 
 func (h *handler) board(c *fiber.Ctx) error {
@@ -359,12 +365,12 @@ func (h *handler) board(c *fiber.Ctx) error {
 	if _, ok := boardDefs[key]; !ok {
 		return httpx.NotFound("dashboard.board")
 	}
-	if !BoardAllowed(u.Role, key) {
+	if !BoardAllowed(u.All(), key) {
 		return httpx.Forbidden("dashboard.board_forbidden")
 	}
 	lang := httpx.Lang(c)
 	uc := *u
-	ck := "b:" + key + ":" + u.ID + ":" + string(u.Role) + ":" + u.PlantID + ":" + string(lang) + ":" + in.PlantID + ":" + in.From + ":" + in.To + ":" + todayKey()
+	ck := "b:" + key + ":" + u.ID + ":" + strings.Join(u.All().Strings(), "+") + ":" + u.PlantID + ":" + string(lang) + ":" + in.PlantID + ":" + in.From + ":" + in.To + ":" + todayKey()
 	body, err := boardCache.GetOrLoad(ctx, ck, func(ctx context.Context) ([]byte, error) {
 		b, err := BuildBoard(ctx, h.d.Pool, &uc, lang, key, in)
 		if err != nil {

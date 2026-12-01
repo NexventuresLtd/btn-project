@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"btn-ops/internal/auth"
 	"btn-ops/internal/db"
 )
 
@@ -51,7 +50,7 @@ func init() {
 		if a.PlantID != "" {
 			_ = a.DB.QueryRow(ctx, `SELECT code FROM "Plant" WHERE id=$1`, a.PlantID).Scan(&code)
 		}
-		data := map[string]any{"userId": a.UserID, "role": a.Role, "permissions": auth.PermissionsFor(a.Role),
+		data := map[string]any{"userId": a.UserID, "role": a.Roles.Main(), "roles": a.Roles, "permissions": a.Roles.Permissions(),
 			"plantId": a.PlantID, "plantCode": code, "scopedPlantId": a.ScopedPlantID(), "deviceId": a.DeviceID, "asOf": time.Now().UTC()}
 		return []Change{{Entity: "scope", ID: "me", Op: "upsert", Data: data}}, nil
 	})
@@ -112,7 +111,7 @@ func balancesSnapshot(ctx context.Context, a Actor) ([]Change, error) {
 	asOf = asOf.UTC()
 	plant := a.ScopedPlantID()
 	out := []Change{}
-	if auth.Can(a.Role, "stock.view") {
+	if a.Roles.Can("stock.view") {
 		rows, err := a.DB.Query(ctx, `SELECT m."plantId", m."productId", sum(m.quantity)::bigint FROM "StockMovement" m
 			WHERE ($1 = '' OR m."plantId" = $1) GROUP BY 1, 2 ORDER BY 1, 2`, plant)
 		if err != nil {
@@ -133,7 +132,7 @@ func balancesSnapshot(ctx context.Context, a Actor) ([]Change, error) {
 			return nil, err
 		}
 	}
-	if auth.Can(a.Role, "materials.view") {
+	if a.Roles.Can("materials.view") {
 		rows, err := a.DB.Query(ctx, `SELECT m."plantId", m."materialId", sum(m.quantity)::text FROM "MaterialMovement" m
 			WHERE ($1 = '' OR m."plantId" = $1) GROUP BY 1, 2 ORDER BY 1, 2`, plant)
 		if err != nil {

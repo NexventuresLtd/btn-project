@@ -51,7 +51,7 @@ type OpInput struct {
 type Actor struct {
 	UserID   string
 	Name     string
-	Role     auth.Role
+	Roles    auth.Roles // main role first
 	DeviceID string
 	IP       string
 }
@@ -62,7 +62,7 @@ func (a Actor) audit() audit.Actor {
 
 // ActorOf builds the actor of an HTTP request.
 func ActorOf(c interface{ IP() string }, u *auth.User) Actor {
-	return Actor{UserID: u.ID, Name: u.Name, Role: u.Role, DeviceID: u.DeviceID, IP: c.IP()}
+	return Actor{UserID: u.ID, Name: u.Name, Roles: u.All(), DeviceID: u.DeviceID, IP: c.IP()}
 }
 
 // ParseOp validates an operation body (op given by the route, or taken from the body when op == "").
@@ -128,10 +128,10 @@ func OpPermission(op string, kind ItemKind) []auth.Permission {
 	return []auth.Permission{"stock.record"}
 }
 
-// CanAny reports whether role holds any of perms.
-func CanAny(role auth.Role, perms []auth.Permission) bool {
+// CanAny reports whether roles hold any of perms.
+func CanAny(roles auth.Roles, perms []auth.Permission) bool {
 	for _, p := range perms {
-		if auth.Can(role, p) {
+		if roles.Can(p) {
 			return true
 		}
 	}

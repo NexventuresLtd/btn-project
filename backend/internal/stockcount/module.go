@@ -84,7 +84,7 @@ func (h *handler) list(c *fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if ct.Blind && ct.Status == Open && !auth.Can(u.Role, "stockcount.approve") {
+		if ct.Blind && ct.Status == Open && !u.Can("stockcount.approve") {
 			ct.VarianceValue = 0
 		}
 		ct.Actions = actionsFor(u, ct)

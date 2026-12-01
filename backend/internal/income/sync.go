@@ -10,7 +10,6 @@ import (
 	"context"
 
 	"btn-ops/internal/audit"
-	"btn-ops/internal/auth"
 	"btn-ops/internal/dates"
 	"btn-ops/internal/i18n"
 	"btn-ops/internal/syncsvc"
@@ -83,7 +82,7 @@ func applyIncome(ctx context.Context, tx pgx.Tx, rec syncsvc.Record, a syncsvc.A
 		if err := checkRefs(ctx, tx, a.Lang, &in); err != nil {
 			return syncsvc.FromError(a.Lang, err)
 		}
-		out, err = insertIncome(ctx, tx, a.Lang, in, actor{ID: a.UserID, Role: a.Role, PlantID: a.PlantID, DeviceID: a.DeviceID}, rec.UUID,
+		out, err = insertIncome(ctx, tx, a.Lang, in, actor{ID: a.UserID, Roles: a.Roles, PlantID: a.PlantID, DeviceID: a.DeviceID}, rec.UUID,
 			func(ai audit.Input) error {
 				ai.Summary += " (offline sync)"
 				if m, ok := ai.After.(map[string]any); ok {
@@ -102,7 +101,7 @@ func applyIncome(ctx context.Context, tx pgx.Tx, rec syncsvc.Record, a syncsvc.A
 }
 
 func pullIncome(ctx context.Context, a syncsvc.Actor, since syncsvc.Cursor) ([]syncsvc.Change, error) {
-	all := auth.Can(a.Role, "income.view") || auth.Can(a.Role, "income.verify")
+	all := a.Roles.Can("income.view") || a.Roles.Can("income.verify")
 	return syncsvc.Rows(ctx, a, since, SyncEntity, `SELECT i.id, jsonb_build_object('id', i.id, 'number', i.number, 'date', to_char(i.date, 'YYYY-MM-DD'),
 		'amount', i.amount, 'category', i.category, 'description', i.description, 'plantId', i.plant_id, 'department', i.department,
 		'source', i.source, 'saleId', i.sale_id, 'customerId', i.customer_id, 'payerName', i.payer_name, 'method', i.method,

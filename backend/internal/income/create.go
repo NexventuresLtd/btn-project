@@ -158,7 +158,7 @@ func budgetLine(ctx context.Context, q db.DBTX, in input) (*string, bool, error)
 // actor is who records the income.
 type actor struct {
 	ID       string
-	Role     auth.Role
+	Roles    auth.Roles
 	PlantID  string
 	DeviceID string
 }
@@ -213,7 +213,7 @@ func insertIncome(ctx context.Context, tx pgx.Tx, lang i18n.Lang, in input, a ac
 
 // addLinks validates and stores the links given with a new record.
 func addLinks(ctx context.Context, tx pgx.Tx, lang i18n.Lang, a actor, incomeID string, links []finlink.Input) error {
-	u := &auth.User{ID: a.ID, Role: a.Role, PlantID: a.PlantID}
+	u := &auth.User{ID: a.ID, Role: a.Roles.Main(), Roles: a.Roles, PlantID: a.PlantID}
 	for i, l := range links {
 		t, err := finlink.Validate(ctx, tx, lang, u, l)
 		if err != nil {
@@ -270,7 +270,7 @@ func (h *handler) create(c *fiber.Ctx) error {
 		if err := checkRefs(ctx, tx, lang, &in); err != nil {
 			return nil, err
 		}
-		return insertIncome(ctx, tx, lang, in, actor{ID: u.ID, Role: u.Role, PlantID: u.PlantID}, "", func(ai audit.Input) error {
+		return insertIncome(ctx, tx, lang, in, actor{ID: u.ID, Roles: u.All(), PlantID: u.PlantID}, "", func(ai audit.Input) error {
 			return audit.Record(c, tx, ai)
 		})
 	})

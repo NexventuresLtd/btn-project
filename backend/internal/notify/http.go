@@ -85,7 +85,7 @@ func (h *handler) readAll(c *fiber.Ctx) error {
 
 func (h *handler) getPrefs(c *fiber.Ctx) error {
 	u := auth.MustUser(c)
-	items, err := Preferences(httpx.Ctx(c), h.d.Pool, u.ID, u.Role, httpx.Lang(c))
+	items, err := Preferences(httpx.Ctx(c), h.d.Pool, u.ID, u.All(), httpx.Lang(c))
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func (h *handler) putPrefs(c *fiber.Ctx) error {
 		email := x.Bool("email").Get()
 		if ev != "" {
 			e, ok := LookupEvent(ev)
-			if !ok || !Visible(e, u.Role) {
+			if !ok || !Visible(e, u.All()) {
 				x.Fail("event", "notify.unknown_event")
 			}
 		}
@@ -123,7 +123,7 @@ func (h *handler) putPrefs(c *fiber.Ctx) error {
 	if len(changes) > 200 {
 		return httpx.BadRequest("notify.too_many", nil)
 	}
-	before, err := Preferences(ctx, h.d.Pool, u.ID, u.Role, httpx.Lang(c))
+	before, err := Preferences(ctx, h.d.Pool, u.ID, u.All(), httpx.Lang(c))
 	if err != nil {
 		return err
 	}
@@ -147,7 +147,7 @@ func (h *handler) putPrefs(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	items, err := Preferences(ctx, h.d.Pool, u.ID, u.Role, httpx.Lang(c))
+	items, err := Preferences(ctx, h.d.Pool, u.ID, u.All(), httpx.Lang(c))
 	if err != nil {
 		return err
 	}

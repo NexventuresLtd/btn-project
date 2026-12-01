@@ -175,9 +175,9 @@ var Tables = []Table{
 		Columns: []export.Column{c("id", "dataexport.col.id", T), c("date", "export.col.date", D), c("plant", "export.col.plant", T), c("worker", "export.col.worker", T),
 			c("status", "export.col.status", T), c("note", "export.col.note", T), c("recordedBy", "export.col.created_by", T), c("createdAt", "export.col.created_at", DT)}},
 	{Name: "users", Label: "dataexport.table.users", Personal: true,
-		SQL: `SELECT u.id, u.name, u.email, u.phone, u.role::text, p.code, u."isActive", u.language, u."lastLoginAt", u."createdAt" FROM "User" u LEFT JOIN "Plant" p ON p.id = u."plantId"`, Order: `u.name`,
+		SQL: `SELECT u.id, u.name, u.email, u.phone, u.role::text, array_to_string(u."extraRoles"::text[], ', '), p.code, u."isActive", u.language, u."lastLoginAt", u."createdAt" FROM "User" u LEFT JOIN "Plant" p ON p.id = u."plantId"`, Order: `u.name`,
 		Columns: []export.Column{c("id", "dataexport.col.id", T), c("name", "dataexport.col.name", T), c("email", "export.col.email", T), c("phone", "export.col.phone", T),
-			c("role", "dataexport.col.role", T), c("plant", "export.col.plant", T), c("isActive", "export.col.active", B), c("language", "dataexport.col.language", T),
+			c("role", "dataexport.col.role", T), c("extraRoles", "dataexport.col.extra_roles", T), c("plant", "export.col.plant", T), c("isActive", "export.col.active", B), c("language", "dataexport.col.language", T),
 			c("lastLoginAt", "dataexport.col.last_login", DT), c("createdAt", "export.col.created_at", DT)}},
 	{Name: "audit", Label: "dataexport.table.audit", DateCol: `a."createdAt"`,
 		SQL: `SELECT a.id, a."createdAt", u.name, u.email, a.action, a.entity, a."entityId", a.summary, a.ip, a."deviceId", a."userAgent", a."before"::text, a."after"::text

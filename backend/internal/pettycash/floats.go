@@ -228,12 +228,13 @@ func checkFloatRefs(ctx context.Context, q db.DBTX, lang i18n.Lang, in floatInpu
 	fields := map[string]string{}
 	if in.CustodianID != nil {
 		var role string
+		var extra []string
 		var active bool
-		err := q.QueryRow(ctx, `SELECT role::text, "isActive" FROM "User" WHERE id = $1`, *in.CustodianID).Scan(&role, &active)
+		err := q.QueryRow(ctx, `SELECT role::text, "extraRoles"::text[], "isActive" FROM "User" WHERE id = $1`, *in.CustodianID).Scan(&role, &extra, &active)
 		if err != nil && !db.IsNoRows(err) {
 			return err
 		}
-		if err != nil || !active || !auth.Can(auth.Role(role), permCustodian) {
+		if err != nil || !active || !auth.RolesOf(auth.Role(role), extra...).Can(permCustodian) {
 			fields["custodianId"] = i18n.T(lang, "pettycash.v.custodian")
 		}
 	}

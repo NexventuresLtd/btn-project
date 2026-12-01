@@ -531,7 +531,7 @@ func DefaultFloatID(ctx context.Context, q db.DBTX) (string, error) {
 // entryActor is who records an entry (HTTP user, sync device user, or another module).
 type entryActor struct {
 	ID       string
-	Role     auth.Role
+	Roles    auth.Roles
 	PlantID  string
 	DeviceID string
 	sc       scope
@@ -585,7 +585,7 @@ func (h *handler) insertEntry(ctx context.Context, tx pgx.Tx, lang i18n.Lang, in
 		in.PlantID = f.PlantID
 	}
 	if in.PlantID != nil {
-		u := &auth.User{ID: a.ID, Role: a.Role, PlantID: a.PlantID}
+		u := &auth.User{ID: a.ID, Role: a.Roles.Main(), Roles: a.Roles, PlantID: a.PlantID}
 		if err := auth.AssertPlantAccess(u, *in.PlantID); err != nil {
 			return nil, err
 		}
@@ -688,7 +688,7 @@ func (h *handler) create(c *fiber.Ctx) error {
 		}
 	}
 	res, err := db.TxVal(ctx, h.d.Pool, func(tx pgx.Tx) (*createResult, error) {
-		return h.insertEntry(ctx, tx, lang, in, entryActor{ID: u.ID, Role: u.Role, PlantID: u.PlantID, sc: sc}, "", func(ai audit.Input) error {
+		return h.insertEntry(ctx, tx, lang, in, entryActor{ID: u.ID, Roles: u.All(), PlantID: u.PlantID, sc: sc}, "", func(ai audit.Input) error {
 			return audit.Record(c, tx, ai)
 		})
 	})
@@ -881,7 +881,7 @@ func (h *handler) review(c *fiber.Ctx, decision string, comment *string) error {
 				return nil, err
 			}
 			for _, l := range levels {
-				if !l.Satisfies(u.Role) {
+				if !l.Satisfies(u.All()) {
 					return nil, httpx.Forbidden(i18n.T(lang, "pettycash.err.level_role", "level", l.Label))
 				}
 			}

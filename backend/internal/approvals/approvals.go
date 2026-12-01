@@ -70,15 +70,27 @@ type Level struct {
 	MaxAmount  *int64  `json:"maxAmount"`
 }
 
-// Satisfies reports whether a user with role may approve this level.
-func (l Level) Satisfies(role auth.Role) bool {
-	if role == auth.RoleSuperAdmin {
-		return true
+// Satisfies reports whether a person holding roles may approve this level: one of the roles must hold the
+// level's permission and, when the level names a role, be that role.
+func (l Level) Satisfies(roles auth.Roles) bool {
+	_, ok := l.ActingRole(roles)
+	return ok
+}
+
+// ActingRole is the role a person holding roles approves this level as (recorded with the decision).
+func (l Level) ActingRole(roles auth.Roles) (auth.Role, bool) {
+	if roles.IsSuperAdmin() {
+		return auth.RoleSuperAdmin, true
 	}
-	if !auth.Can(role, auth.Permission(l.Permission)) {
-		return false
+	for _, r := range roles {
+		if !auth.Can(r, auth.Permission(l.Permission)) {
+			continue
+		}
+		if l.Role == nil || *l.Role == "" || auth.Role(*l.Role) == r {
+			return r, true
+		}
 	}
-	return l.Role == nil || *l.Role == "" || auth.Role(*l.Role) == role
+	return "", false
 }
 
 // Default is a shipped threshold row (seeded when a domain has no rows at all).

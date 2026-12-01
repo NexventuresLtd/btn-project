@@ -171,7 +171,7 @@ func TestPreferenceResolution(t *testing.T) {
 		t.Fatalf("critical severity %+v", r)
 	}
 	// preferences API view: critical event keeps in-app on
-	prefs, err := notify.Preferences(ctx, pool, c.ID, auth.RoleGeneralManager, i18n.EN)
+	prefs, err := notify.Preferences(ctx, pool, c.ID, auth.Roles{auth.RoleGeneralManager}, i18n.EN)
 	if err != nil {
 		t.Fatal(err)
 	}

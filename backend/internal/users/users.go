@@ -26,7 +26,8 @@ type PublicUser struct {
 	Email              string     `json:"email"`
 	Name               string     `json:"name"`
 	Phone              *string    `json:"phone"`
-	Role               auth.Role  `json:"role"`
+	Role               auth.Role  `json:"role"`       // main role
+	ExtraRoles         auth.Roles `json:"extraRoles"` // further roles the person also works as (never SUPER_ADMIN)
 	IsActive           bool       `json:"isActive"`
 	MustChangePassword bool       `json:"mustChangePassword"`
 	LockedUntil        *time.Time `json:"lockedUntil"`
@@ -36,19 +37,21 @@ type PublicUser struct {
 	Plant              *plantRef  `json:"plant"`
 }
 
-const userSelect = `SELECT u.id, u.email, u.name, u.phone, u.role::text, u."isActive", u."mustChangePassword", u."lockedUntil", u."lastLoginAt",
+const userSelect = `SELECT u.id, u.email, u.name, u.phone, u.role::text, u."extraRoles"::text[], u."isActive", u."mustChangePassword", u."lockedUntil", u."lastLoginAt",
 	u."createdAt", u.language, p.id, p.code, p.name FROM "User" u LEFT JOIN "Plant" p ON p.id = u."plantId"`
 
 func scanUser(r pgx.Row) (*PublicUser, error) {
 	var u PublicUser
 	var pid, pcode, pname *string
-	if err := r.Scan(&u.ID, &u.Email, &u.Name, &u.Phone, &u.Role, &u.IsActive, &u.MustChangePassword, &u.LockedUntil, &u.LastLoginAt,
+	var extra []string
+	if err := r.Scan(&u.ID, &u.Email, &u.Name, &u.Phone, &u.Role, &extra, &u.IsActive, &u.MustChangePassword, &u.LockedUntil, &u.LastLoginAt,
 		&u.CreatedAt, &u.Language, &pid, &pcode, &pname); err != nil {
 		return nil, err
 	}
 	if pid != nil {
 		u.Plant = &plantRef{ID: *pid, Code: *pcode, Name: *pname}
 	}
+	u.ExtraRoles = auth.RolesOf(u.Role, extra...).Extra()
 	return &u, nil
 }
 
@@ -147,14 +150,19 @@ func (h *handler) create(c *fiber.Ctx) error {
 	name := v.Str("name").Trim().Min(2, "v.name").Max(120).Get()
 	phone := v.NullStr("phone").Trim().Max(30).Ptr()
 	role := auth.Role(v.Str("role").OneOf(roleStrings()).Get())
+	extraIn := v.StrArr("extraRoles", false)
 	plantID := v.NullStr("plantId").Ptr()
 	isActive := v.OptBool("isActive").Default(true).Get()
 	lang := v.OptStr("language").Default("en").OneOf(i18n.Codes(), "v.language").Get()
 	if err := v.Err(); err != nil {
 		return err
 	}
-	if auth.IsPlantScoped(role) && (plantID == nil || *plantID == "") {
-		v.Fail("plantId", i18n.T(httpx.Lang(c), "users.plant_required", "role", h.roleLabel(httpx.Lang(c), role)))
+	roles, err := h.roleSet(httpx.Lang(c), role, extraIn)
+	if err != nil {
+		return err
+	}
+	if sr := firstSiteRole(roles); sr != "" && (plantID == nil || *plantID == "") {
+		v.Fail("plantId", i18n.T(httpx.Lang(c), "users.plant_required", "role", h.roleLabel(httpx.Lang(c), sr)))
 		return v.Err()
 	}
 	if plantID != nil && *plantID == "" {
@@ -175,8 +183,8 @@ func (h *handler) create(c *fiber.Ctx) error {
 	hash := auth.HashPassword(password)
 	user, err := db.TxVal(ctx, h.d.Pool, func(tx pgx.Tx) (*PublicUser, error) {
 		var id string
-		err := tx.QueryRow(ctx, `INSERT INTO "User" (email, name, phone, role, "plantId", "isActive", "passwordHash", "mustChangePassword", language)
-			VALUES ($1,$2,$3,$4::"Role",$5,$6,$7,true,$8) RETURNING id`, email, name, phone, string(role), plantID, isActive, hash, lang).Scan(&id)
+		err := tx.QueryRow(ctx, `INSERT INTO "User" (email, name, phone, role, "extraRoles", "plantId", "isActive", "passwordHash", "mustChangePassword", language)
+			VALUES ($1,$2,$3,$4::"Role",$5::text[]::"Role"[],$6,$7,$8,true,$9) RETURNING id`, email, name, phone, string(role), roles.Extra().Strings(), plantID, isActive, hash, lang).Scan(&id)
 		if err != nil {
 			return nil, err
 		}
@@ -215,6 +223,8 @@ func (h *handler) update(c *fiber.Ctx) error {
 	name := v.OptStr("name").Trim().Min(2).Max(120)
 	phone := v.NullStr("phone").Trim().Max(30)
 	roleS := v.OptStr("role").OneOf(roleStrings())
+	extraGiven := v.Has("extraRoles")
+	extraIn := v.StrArr("extraRoles", false)
 	plant := v.NullStr("plantId")
 	active := v.OptBool("isActive")
 	if err := v.Err(); err != nil {
@@ -236,6 +246,14 @@ func (h *handler) update(c *fiber.Ctx) error {
 		if roleS.Present() {
 			role = auth.Role(roleS.Get())
 		}
+		extra := before.ExtraRoles.Strings()
+		if extraGiven {
+			extra = extraIn
+		}
+		roles, err := h.roleSet(lang, role, extra)
+		if err != nil {
+			return err
+		}
 		plantID := ""
 		if before.Plant != nil {
 			plantID = before.Plant.ID
@@ -243,8 +261,8 @@ func (h *handler) update(c *fiber.Ctx) error {
 		if v.Has("plantId") {
 			plantID = plant.Get()
 		}
-		if auth.IsPlantScoped(role) && plantID == "" {
-			return httpx.BadRequest("users.assign_plant", map[string]string{"plantId": i18n.T(lang, "users.plant_required", "role", h.roleLabel(lang, role))})
+		if sr := firstSiteRole(roles); sr != "" && plantID == "" {
+			return httpx.BadRequest("users.assign_plant", map[string]string{"plantId": i18n.T(lang, "users.plant_required", "role", h.roleLabel(lang, sr))})
 		}
 		if plantID != "" {
 			if ok, err := h.plantExists(ctx, plantID); err != nil {
@@ -253,7 +271,7 @@ func (h *handler) update(c *fiber.Ctx) error {
 				return httpx.BadRequest("error.validation", map[string]string{"plantId": i18n.T(lang, "users.plant_unknown")})
 			}
 		}
-		roleChanged := roleS.Present() && role != before.Role
+		roleChanged := (roleS.Present() && role != before.Role) || !sameRoles(roles.Extra(), before.ExtraRoles)
 		if id == actor.ID && ((active.Present() && !active.Get()) || roleChanged) {
 			return httpx.BadRequest("users.cannot_self", nil)
 		}
@@ -284,6 +302,9 @@ func (h *handler) update(c *fiber.Ctx) error {
 		if roleS.Present() {
 			add("role", string(role), `::"Role"`)
 		}
+		if roleS.Present() || extraGiven {
+			add("extraRoles", roles.Extra().Strings(), `::text[]::"Role"[]`)
+		}
 		{
 			var pp any
 			if plantID != "" {
@@ -306,7 +327,7 @@ func (h *handler) update(c *fiber.Ctx) error {
 		return err
 	}
 	// Role / active changes take effect immediately.
-	if active.Present() && !active.Get() || roleS.Present() {
+	if active.Present() && !active.Get() || roleS.Present() || extraGiven {
 		if err := h.d.Auth.RevokeAllSessions(ctx, id, ""); err != nil {
 			return err
 		}
@@ -374,4 +395,46 @@ func (h *handler) revokeSessions(c *fiber.Ctx) error {
 	}
 	_ = audit.Record(c, h.d.Pool, audit.Input{Action: "users.revoke_sessions", Entity: "User", EntityID: t.ID})
 	return c.JSON(fiber.Map{"ok": true})
+}
+
+// roleSet validates main + extra roles: every extra must be a known role, the Super Administrator takes no extra role
+// and is never one, and a site role (Supervisor, Lead Operator, Operator) only combines with other site roles or the
+// Stock Officer. Duplicates and the main role repeated among the extras are dropped.
+func (h *handler) roleSet(lang i18n.Lang, main auth.Role, extra []string) (auth.Roles, error) {
+	for i, x := range extra {
+		r := auth.Role(x)
+		if !r.Valid() {
+			return nil, httpx.BadRequest("error.validation", map[string]string{"extraRoles." + itoa(i): i18n.T(lang, "users.extra_role_unknown")})
+		}
+		if r == auth.RoleSuperAdmin {
+			return nil, httpx.BadRequest("error.validation", map[string]string{"extraRoles": i18n.T(lang, "users."+auth.ComboSuperAlone)})
+		}
+	}
+	roles := auth.RolesOf(main, extra...)
+	if why := auth.CheckCombination(roles); why != "" {
+		return nil, httpx.BadRequest("error.validation", map[string]string{"extraRoles": i18n.T(lang, "users."+why)})
+	}
+	return roles, nil
+}
+
+// firstSiteRole is the first role of the set that needs a plant ("" when none does).
+func firstSiteRole(rs auth.Roles) auth.Role {
+	for _, r := range rs {
+		if auth.IsPlantScoped(r) {
+			return r
+		}
+	}
+	return ""
+}
+
+func sameRoles(a, b auth.Roles) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, r := range a {
+		if !b.Has(r) {
+			return false
+		}
+	}
+	return true
 }

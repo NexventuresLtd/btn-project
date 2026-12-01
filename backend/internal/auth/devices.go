@@ -163,11 +163,12 @@ func (s *Service) bindDevice(ctx context.Context, tx pgx.Tx, c *fiber.Ctx, userI
 	}
 	ua := userAgent(c)
 	var role string
+	var extra []string
 	var plant *string
-	if err := tx.QueryRow(ctx, `SELECT role::text, "plantId" FROM "User" WHERE id=$1`, userID).Scan(&role, &plant); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT role::text, "extraRoles"::text[], "plantId" FROM "User" WHERE id=$1`, userID).Scan(&role, &extra, &plant); err != nil {
 		return nil, err
 	}
-	snap := permSnapshot(Role(role), plant)
+	snap := permSnapshot(RolesOf(Role(role), extra...), plant)
 	var rowID, status string
 	err := tx.QueryRow(ctx, `SELECT id, status FROM device WHERE device_id=$1 AND user_id=$2 FOR UPDATE`, did, userID).Scan(&rowID, &status)
 	switch {
@@ -204,14 +205,15 @@ func (s *Service) bindDevice(ctx context.Context, tx pgx.Tx, c *fiber.Ctx, userI
 
 // PermSnapshot is the role/permission/site state recorded with a device at online sign-in (OFF-16).
 type PermSnapshot struct {
-	Role        Role      `json:"role"`
+	Role        Role      `json:"role"`            // main role
+	Roles       Roles     `json:"roles,omitempty"` // every role held (main first); empty in snapshots taken before extra roles
 	PlantID     string    `json:"plantId"`
-	Permissions []string  `json:"permissions"`
+	Permissions []string  `json:"permissions"` // union of the roles' permissions
 	At          time.Time `json:"at"`
 }
 
-func permSnapshot(role Role, plant *string) PermSnapshot {
-	p := PermSnapshot{Role: role, Permissions: PermissionsFor(role), At: time.Now().UTC().Truncate(time.Millisecond)}
+func permSnapshot(roles Roles, plant *string) PermSnapshot {
+	p := PermSnapshot{Role: roles.Main(), Roles: roles, Permissions: roles.Permissions(), At: time.Now().UTC().Truncate(time.Millisecond)}
 	if plant != nil {
 		p.PlantID = *plant
 	}
@@ -419,4 +421,18 @@ func itoa(n int) string {
 		return string(rune('0' + n))
 	}
 	return itoa(n/10) + string(rune('0'+n%10))
+}
+
+// SnapshotOf records the current role / permission / site state of u.
+func SnapshotOf(u *User) PermSnapshot {
+	rs := u.All()
+	return PermSnapshot{Role: rs.Main(), Roles: rs, PlantID: u.PlantID, Permissions: rs.Permissions()}
+}
+
+// All is the snapshot's role set (older snapshots carry only the main role).
+func (p PermSnapshot) All() Roles {
+	if len(p.Roles) == 0 {
+		return Roles{p.Role}
+	}
+	return p.Roles
 }

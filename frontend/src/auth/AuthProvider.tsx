@@ -19,8 +19,11 @@ export interface CurrentUser {
   id: string;
   email: string;
   name: string;
+  /** main role (home dashboard, label on records) */
   role: string;
   roleLabel: string;
+  /** every role held, main role first (a person can work as several roles at once) */
+  roles?: string[];
   plant: { id: string; code: string; name: string } | null;
   mustChangePassword: boolean;
   lastLoginAt: string | null;

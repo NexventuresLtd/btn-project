@@ -517,7 +517,7 @@ func (h *handler) loadRequest(ctx context.Context, q db.DBTX, lang i18n.Lang, id
 	}
 	// what the viewer may do
 	mine := hd.RequestedBy.ID == u.ID
-	_, why := CheckApprover(hd.Status, hd.RequestedBy.ID, hd.levels, cycleDecisions(d.History, hd.Cycle), u.ID, u.Role)
+	_, why := CheckApprover(hd.Status, hd.RequestedBy.ID, hd.levels, cycleDecisions(d.History, hd.Cycle), u.ID, u.All())
 	canDecide := why == "" && u.Can(permApprove)
 	if !canDecide && hd.Status == ReqSubmitted && u.Can(permApprove) {
 		d.ApproveHint = i18n.T(lang, "procurement.err."+why)
@@ -570,9 +570,9 @@ type RequestRow struct {
 	SubmittedAt    *time.Time `json:"submittedAt"`
 }
 
-// awaitingSQL: submitted requests whose current level the viewer may decide ($A = user id, $B = role, $C = held permissions).
+// awaitingSQL: submitted requests whose current level the viewer may decide ($A = user id, $B = held roles, $C = held permissions).
 const awaitingSQL = `(r.status = 'SUBMITTED' AND r.requested_by_id <> %[1]s AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.required_levels) lv
-	WHERE (lv->>'level')::int = r.current_level AND (%[2]s = 'SUPER_ADMIN' OR ((lv->>'permission') = ANY(%[3]s::text[]) AND (COALESCE(lv->>'role','') = '' OR lv->>'role' = %[2]s))))
+	WHERE (lv->>'level')::int = r.current_level AND ('SUPER_ADMIN' = ANY(%[2]s::text[]) OR ((lv->>'permission') = ANY(%[3]s::text[]) AND (COALESCE(lv->>'role','') = '' OR lv->>'role' = ANY(%[2]s::text[])))))
 	AND NOT EXISTS (SELECT 1 FROM procurement_approval a WHERE a.request_id = r.id AND a.cycle = r.cycle AND a.decided_by_id = %[1]s))`
 
 func (h *handler) listRequests(c *fiber.Ctx) error {
@@ -618,7 +618,7 @@ func (h *handler) listRequests(c *fiber.Ctx) error {
 		where = append(where, "(lower(r.number) LIKE "+p+" OR lower(r.justification) LIKE "+p+" OR EXISTS (SELECT 1 FROM procurement_request_line l WHERE l.request_id = r.id AND lower(l.description) LIKE "+p+"))")
 	}
 	awaitExpr := func() string {
-		return fmt.Sprintf(awaitingSQL, arg(u.ID), arg(string(u.Role)), arg(auth.PermissionsFor(u.Role)))
+		return fmt.Sprintf(awaitingSQL, arg(u.ID), arg(u.All().Strings()), arg(u.All().Permissions()))
 	}
 	switch view {
 	case "mine":
@@ -837,7 +837,7 @@ func (h *handler) respondRequest(c *fiber.Ctx, id string) error {
 
 // submitCore freezes the approval chain and moves DRAFT → SUBMITTED (or APPROVED when no level applies).
 // Shared by the online endpoint and the offline handler; the caller audits.
-func submitCore(ctx context.Context, tx pgx.Tx, r *lockedRequest, requesterRole auth.Role, actorID string) (string, []RequiredLevel, error) {
+func submitCore(ctx context.Context, tx pgx.Tx, r *lockedRequest, requester auth.Roles, actorID string) (string, []RequiredLevel, error) {
 	if r.Status != ReqDraft {
 		return "", nil, conflictKey("procurement.err.bad_transition", "from", r.Status, "to", ReqSubmitted)
 	}
@@ -845,7 +845,7 @@ func submitCore(ctx context.Context, tx pgx.Tx, r *lockedRequest, requesterRole 
 	if err != nil {
 		return "", nil, err
 	}
-	levels := RouteLevels(all, r.Total, requesterRole)
+	levels := RouteLevels(all, r.Total, requester)
 	raw, _ := json.Marshal(levels)
 	to := ReqSubmitted
 	var cur *int
@@ -888,7 +888,7 @@ func doSubmit(ctx context.Context, tx pgx.Tx, c *fiber.Ctx, id string, u *auth.U
 	if r.RequesterID != u.ID {
 		return errKey(403, "forbidden", "procurement.err.not_requester")
 	}
-	to, levels, err := submitCore(ctx, tx, r, u.Role, u.ID)
+	to, levels, err := submitCore(ctx, tx, r, u.All(), u.ID)
 	if err != nil {
 		return err
 	}
@@ -990,12 +990,12 @@ func (h *handler) approveRequest(c *fiber.Ctx) error {
 			return err
 		}
 		decided := cycleDecisions(all, r.Cycle)
-		lvl, why := CheckApprover(r.Status, r.RequesterID, r.Levels, decided, u.ID, u.Role)
+		lvl, why := CheckApprover(r.Status, r.RequesterID, r.Levels, decided, u.ID, u.All())
 		if why != "" {
 			return approverError(lang, why)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO procurement_approval (request_id, cycle, level, label, decision, decided_by_id, decided_role, comment)
-			VALUES ($1,$2,$3,$4,'APPROVED',$5,$6,$7)`, r.ID, r.Cycle, lvl.Level, lvl.Label, u.ID, string(u.Role), comment); err != nil {
+			VALUES ($1,$2,$3,$4,'APPROVED',$5,$6,$7)`, r.ID, r.Cycle, lvl.Level, lvl.Label, u.ID, string(decidedAs(lvl, u)), comment); err != nil {
 			return err
 		}
 		next, more := NextLevel(r.Levels, append(decided, Decision{Level: lvl.Level, UserID: u.ID}))
@@ -1041,12 +1041,12 @@ func (h *handler) rejectRequest(c *fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-		lvl, why := CheckApprover(r.Status, r.RequesterID, r.Levels, cycleDecisions(all, r.Cycle), u.ID, u.Role)
+		lvl, why := CheckApprover(r.Status, r.RequesterID, r.Levels, cycleDecisions(all, r.Cycle), u.ID, u.All())
 		if why != "" {
 			return approverError(lang, why)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO procurement_approval (request_id, cycle, level, label, decision, decided_by_id, decided_role, comment)
-			VALUES ($1,$2,$3,$4,'REJECTED',$5,$6,$7)`, r.ID, r.Cycle, lvl.Level, lvl.Label, u.ID, string(u.Role), reason); err != nil {
+			VALUES ($1,$2,$3,$4,'REJECTED',$5,$6,$7)`, r.ID, r.Cycle, lvl.Level, lvl.Label, u.ID, string(decidedAs(lvl, u)), reason); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE procurement_request SET status='REJECTED', current_level=NULL, rejected_at=now(), rejection_reason=$2, updated_at=now() WHERE id=$1`, r.ID, reason); err != nil {
@@ -1188,4 +1188,12 @@ func recomputeRequests(ctx context.Context, tx pgx.Tx, requestIDs []string, acto
 }
 
 // sprintfAwait renders awaitingSQL with the given placeholders (user id, role, held permissions).
-func sprintfAwait(uid, role, perms string) string { return fmt.Sprintf(awaitingSQL, uid, role, perms) }
+func sprintfAwait(uid, roles, perms string) string { return fmt.Sprintf(awaitingSQL, uid, roles, perms) }
+
+// decidedAs is the role a decision is recorded under: the role that satisfies the level, else the main role.
+func decidedAs(l RequiredLevel, u *auth.User) auth.Role {
+	if r, ok := l.ActingRole(u.All()); ok {
+		return r
+	}
+	return u.Role
+}

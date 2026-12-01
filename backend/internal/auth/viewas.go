@@ -65,6 +65,7 @@ func applyViewAs(c *fiber.Ctx, u *User) error {
 	}
 	u.RealRole = u.Role
 	u.Role = r
+	u.Roles = Roles{r}
 	u.PlantID = plant
 	switch c.Method() {
 	case fiber.MethodGet, fiber.MethodHead, fiber.MethodOptions:
@@ -138,6 +139,7 @@ func (s *Service) previewPayload(c *fiber.Ctx, u *User, p *UserPayload) {
 	}
 	p.Role = u.Role
 	p.RoleLabel = i18n.T(httpx.Lang(c), "role."+string(u.Role))
+	p.Roles = Roles{u.Role}
 	p.Permissions = PermissionsFor(u.Role)
 	p.Plant = nil
 	if u.PlantID != "" {

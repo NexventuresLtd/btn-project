@@ -21,7 +21,8 @@ type User struct {
 	ID                 string
 	Email              string
 	Name               string
-	Role               Role
+	Role               Role  // main role
+	Roles              Roles // main role first, then the extra roles ("User"."extraRoles"); see All()
 	PlantID            string // "" = none
 	MustChangePassword bool
 	Language           string
@@ -32,8 +33,8 @@ type User struct {
 	RealRole           Role      // SUPER_ADMIN while previewing another role ("View as"); "" otherwise
 }
 
-// Can reports whether the user holds a permission.
-func (u *User) Can(p Permission) bool { return Can(u.Role, p) }
+// Can reports whether the user holds a permission through any of their roles.
+func (u *User) Can(p Permission) bool { return u.All().Can(p) }
 
 // IsSuperAdmin is true for SUPER_ADMIN.
 func (u *User) IsSuperAdmin() bool { return u.Role == RoleSuperAdmin }

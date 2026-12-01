@@ -245,13 +245,14 @@ func (s *Service) LoadSession() fiber.Handler {
 			var plant, devID, devRow, devStatus *string
 			var pinSet *time.Time
 			var active bool
+			var extra []string
 			err := s.Pool.QueryRow(ctx, `SELECT s.id, s.last_seen_at, s.expires_at, a.expires_at, s.revoke_reason,
-				u.id, u.email, u.name, u.role::text, u."plantId", u."mustChangePassword", u.language, u."isActive",
+				u.id, u.email, u.name, u.role::text, u."extraRoles"::text[], u."plantId", u."mustChangePassword", u.language, u."isActive",
 				d.id, d.device_id::text, d.status, d.pin_set_at
 				FROM auth_access_token a JOIN auth_session s ON s.id=a.session_id JOIN "User" u ON u.id=s.user_id
 				LEFT JOIN device d ON d.id=s.device_row_id WHERE a.token_hash=$1`, h).
 				Scan(&e.user.SessionID, &e.lastSeen, &e.sessionExpires, &e.accessExpires, &e.revokedReason,
-					&e.user.ID, &e.user.Email, &e.user.Name, &e.user.Role, &plant, &e.user.MustChangePassword, &e.user.Language, &active,
+					&e.user.ID, &e.user.Email, &e.user.Name, &e.user.Role, &extra, &plant, &e.user.MustChangePassword, &e.user.Language, &active,
 					&devRow, &devID, &devStatus, &pinSet)
 			if err != nil {
 				if db.IsNoRows(err) {
@@ -262,6 +263,7 @@ func (s *Service) LoadSession() fiber.Handler {
 			if !active {
 				return nil, nil, errNoSession
 			}
+			e.user.Roles = RolesOf(e.user.Role, extra...)
 			if plant != nil {
 				e.user.PlantID = *plant
 			}

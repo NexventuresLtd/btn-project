@@ -36,7 +36,7 @@ type Decision struct {
 // Self-approval escalates: when the creator holds the role a level asks for (only Finance records expenses, and the
 // first level is "Finance approval"), top management (GM / MD, §8 Finance "Top Mgt R A") signs that level instead, so
 // the workflow completes with one Finance Manager while the creator never approves. See coversLevel for the cascade.
-func NextApproval(levels []approvals.Level, decisions []approvalRow, kind, userID string, role auth.Role, creatorID string, creatorRole auth.Role) Decision {
+func NextApproval(levels []approvals.Level, decisions []approvalRow, kind, userID string, roles auth.Roles, creatorID string, creatorRole auth.Role) Decision {
 	if userID == creatorID {
 		return Decision{Reason: "expenses.err.self_approve"}
 	}
@@ -55,25 +55,31 @@ func NextApproval(levels []approvals.Level, decisions []approvalRow, kind, userI
 			lv = s.Level
 		}
 	}
-	if coversLevel(lv, role, creatorRole) {
+	if coversLevel(lv, roles, creatorRole) {
 		return Decision{OK: true, Level: lv}
 	}
 	for _, s := range states {
-		if s.Level.Level > lv.Level && s.Level.Satisfies(role) {
+		if s.Level.Level > lv.Level && s.Level.Satisfies(roles) {
 			return Decision{OK: true, Level: lv}
 		}
 	}
 	return Decision{Reason: "expenses.err.level_role", Level: lv}
 }
 
-// coversLevel: role may sign level lv of an expense created by creatorRole — it satisfies the level, or the level's
-// role is the creator's own (self-approval) and role is top management holding the level's permission.
-func coversLevel(lv approvals.Level, role, creatorRole auth.Role) bool {
-	if lv.Satisfies(role) {
+// coversLevel: a person holding roles may sign level lv of an expense created by creatorRole — they satisfy the
+// level, or the level's role is the creator's own (self-approval) and they are top management holding the level's
+// permission.
+func coversLevel(lv approvals.Level, roles auth.Roles, creatorRole auth.Role) bool {
+	if lv.Satisfies(roles) {
 		return true
 	}
-	topMgt := role == auth.RoleGeneralManager || role == auth.RoleManagingDirector
-	return topMgt && creatorRole != "" && lv.Satisfies(creatorRole) && auth.Can(role, auth.Permission(lv.Permission))
+	for _, r := range roles {
+		topMgt := r == auth.RoleGeneralManager || r == auth.RoleManagingDirector
+		if topMgt && creatorRole != "" && lv.Satisfies(auth.Roles{creatorRole}) && auth.Can(r, auth.Permission(lv.Permission)) {
+			return true
+		}
+	}
+	return false
 }
 
 // cascade records an approval of every further consecutive pending level the same approver covers (one approver,
@@ -90,7 +96,7 @@ func cascade(ctx context.Context, tx pgx.Tx, id, kind string, levels []approvals
 				lv = st.Level
 			}
 		}
-		if !coversLevel(lv, u.Role, creatorRole) {
+		if !coversLevel(lv, u.All(), creatorRole) {
 			return dec, nil
 		}
 		if err := recordDecision(ctx, tx, id, kind, lv, "APPROVED", u, comment); err != nil {
@@ -122,7 +128,7 @@ func actionsFor(u *auth.User, r *row, decisions []approvalRow) *Actions {
 	if r.Status == StatusSubmitted {
 		if r.OverrunStatus == OverrunPending {
 			if u.Can("budgets.approve") {
-				d := NextApproval(decodeLevels(r.OverrunLevels), decisions, "overrun", u.ID, u.Role, r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
+				d := NextApproval(decodeLevels(r.OverrunLevels), decisions, "overrun", u.ID, u.All(), r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
 				a.ApproveBudget, a.Reject = d.OK, d.OK
 				if !d.OK {
 					a.Reason = d.Reason
@@ -131,7 +137,7 @@ func actionsFor(u *auth.User, r *row, decisions []approvalRow) *Actions {
 				a.Reason = "expenses.err.overrun_pending"
 			}
 		} else if u.Can("expenses.approve") {
-			d := NextApproval(decodeLevels(r.Levels), decisions, "expense", u.ID, u.Role, r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
+			d := NextApproval(decodeLevels(r.Levels), decisions, "expense", u.ID, u.All(), r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
 			a.Approve, a.Reject = d.OK, d.OK
 			if !d.OK {
 				a.Reason = d.Reason
@@ -168,7 +174,7 @@ func (h *handler) create(c *fiber.Ctx) error {
 		if err := checkRefs(ctx, tx, lang, &in); err != nil {
 			return nil, err
 		}
-		return insertExpense(ctx, tx, lang, in, actor{ID: u.ID, Name: u.Name, Role: u.Role, PlantID: u.PlantID}, "", nil, func(ai audit.Input) error {
+		return insertExpense(ctx, tx, lang, in, actor{ID: u.ID, Name: u.Name, Roles: u.All(), PlantID: u.PlantID}, "", nil, func(ai audit.Input) error {
 			return audit.Record(c, tx, ai)
 		})
 	})
@@ -417,7 +423,7 @@ func (h *handler) transition(c *fiber.Ctx, fn func(tx pgx.Tx, r *row, dec []appr
 
 func recordDecision(ctx context.Context, tx pgx.Tx, expenseID, kind string, lv approvals.Level, decision string, u *auth.User, comment *string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO expense_approval (expense_id, kind, level, label, decision, user_id, role, comment) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-		expenseID, kind, lv.Level, lv.Label, decision, u.ID, string(u.Role), comment)
+		expenseID, kind, lv.Level, lv.Label, decision, u.ID, string(actingRole(lv, u)), comment)
 	return err
 }
 
@@ -447,7 +453,7 @@ func (h *handler) approve(c *fiber.Ctx) error {
 		if r.SourceType == nil && r.Attachments == 0 {
 			return "", httpx.NewKey(409, "receipt_required", "expenses.err.receipt_required")
 		}
-		d := NextApproval(decodeLevels(r.Levels), dec, "expense", u.ID, u.Role, r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
+		d := NextApproval(decodeLevels(r.Levels), dec, "expense", u.ID, u.All(), r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
 		if !d.OK {
 			if d.Reason == "expenses.err.level_role" {
 				return "", httpx.Forbidden(i18n.T(lang, d.Reason, "level", d.Level.Label))
@@ -496,7 +502,7 @@ func (h *handler) reject(c *fiber.Ctx) error {
 		} else if !u.Can("expenses.approve") {
 			return "", httpx.Forbidden()
 		}
-		d := NextApproval(levels, dec, kind, u.ID, u.Role, r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
+		d := NextApproval(levels, dec, kind, u.ID, u.All(), r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
 		if !d.OK {
 			return "", httpx.Forbidden(d.Reason)
 		}
@@ -527,7 +533,7 @@ func (h *handler) overrunApprove(c *fiber.Ctx) error {
 			return "", httpx.NewKey(409, "conflict", "expenses.err.no_overrun")
 		}
 		levels := decodeLevels(r.OverrunLevels)
-		d := NextApproval(levels, dec, "overrun", u.ID, u.Role, r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
+		d := NextApproval(levels, dec, "overrun", u.ID, u.All(), r.CreatedByID, auth.Role(deref(r.CreatedByRole)))
 		if !d.OK {
 			if d.Reason == "expenses.err.level_role" {
 				return "", httpx.Forbidden(i18n.T(lang, d.Reason, "level", d.Level.Label))
@@ -629,3 +635,11 @@ func (h *handler) recordPayment(c *fiber.Ctx) error {
 
 // strings is used by validate helpers in other files
 var _ = strings.TrimSpace
+
+// actingRole is the role a decision is recorded under: the role that satisfies the level, else the main role.
+func actingRole(lv approvals.Level, u *auth.User) auth.Role {
+	if r, ok := lv.ActingRole(u.All()); ok {
+		return r
+	}
+	return u.Role
+}

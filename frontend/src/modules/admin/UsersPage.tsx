@@ -9,6 +9,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { useLookups } from "@/hooks/useLookups";
 import { fieldError, useMutate } from "@/hooks/useMutate";
 import { formatDateTime } from "@/lib/dates";
+import { cn } from "@/lib/cn";
 import {
   ADMIN_KEY, createUser, isLocked, isOptionallyScoped, isPlantScoped, resetPassword, revokeSessions, unlockUser, updateUser, useUsers, type AdminUser, type UserPayload,
 } from "./api";
@@ -67,7 +68,16 @@ export function UsersPage() {
         </div>
       ),
     },
-    { key: "role", header: t("admin.users.col.role"), cell: (u) => <span className="whitespace-nowrap">{roleLabel(u.role)}</span> },
+    {
+      key: "role",
+      header: t("admin.users.col.role"),
+      cell: (u) => (
+        <div className="min-w-0">
+          <p className="whitespace-nowrap">{roleLabel(u.role)}</p>
+          {u.extraRoles?.length ? <p className="text-xs text-slate-500">{t("admin.users.alsoAs", { roles: u.extraRoles.map(roleLabel).join(", ") })}</p> : null}
+        </div>
+      ),
+    },
     { key: "plant", header: t("common.plant"), hideOnMobile: true, cell: (u) => (u.plant ? <Badge tone="navy">{u.plant.code}</Badge> : <span className="text-slate-400">{t("common.allPlants")}</span>) },
     {
       key: "status",
@@ -194,9 +204,22 @@ interface FormState {
   email: string;
   phone: string;
   role: string;
+  extraRoles: string[];
   plantId: string;
   isActive: boolean;
 }
+
+const EMPTY_FORM: FormState = { name: "", email: "", phone: "", role: "", extraRoles: [], plantId: "", isActive: true };
+
+/** Site roles (Supervisor, Lead Operator, Operator) combine only with site roles and the Stock Officer (mirrors auth.CheckCombination). */
+const isHqRole = (r: string) => !isPlantScoped(r) && !isOptionallyScoped(r);
+function canAddRole(role: string, held: string[]): boolean {
+  if (role === "SUPER_ADMIN" || held.includes("SUPER_ADMIN")) return false;
+  if (held.some(isPlantScoped) && isHqRole(role)) return false;
+  if (held.some(isHqRole) && isPlantScoped(role)) return false;
+  return true;
+}
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 function UserModal({ open, user, isSelf, onClose, onCreated }: {
   open: boolean;
@@ -208,17 +231,17 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
   const { t, tx } = useT();
   const { user: me } = useAuth();
   const { data: lookups } = useLookups();
-  const [form, setForm] = useState<FormState>({ name: "", email: "", phone: "", role: "", plantId: "", isActive: true });
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setTouched(false);
-    setForm(user ? { name: user.name, email: user.email, phone: user.phone ?? "", role: user.role, plantId: user.plant?.id ?? "", isActive: user.isActive } : { name: "", email: "", phone: "", role: "", plantId: "", isActive: true });
+    setForm(user ? { name: user.name, email: user.email, phone: user.phone ?? "", role: user.role, extraRoles: user.extraRoles ?? [], plantId: user.plant?.id ?? "", isActive: user.isActive } : EMPTY_FORM);
   }, [open, user]);
 
   const save = useMutate(
-    (body: UserPayload) => (user ? updateUser({ id: user.id, body: { name: body.name, phone: body.phone, role: body.role, plantId: body.plantId, isActive: body.isActive } }).then((r) => ({ user: r.user, emailed: true })) : createUser(body)),
+    (body: UserPayload) => (user ? updateUser({ id: user.id, body: { name: body.name, phone: body.phone, role: body.role, extraRoles: body.extraRoles, plantId: body.plantId, isActive: body.isActive } }).then((r) => ({ user: r.user, emailed: true })) : createUser(body)),
     {
       invalidate: [USERS_KEY],
       success: user ? (r) => t("admin.users.toast.updated", { name: r.user.name }) : undefined,
@@ -229,8 +252,9 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
     },
   );
 
-  const scoped = isPlantScoped(form.role);
-  const optional = isOptionallyScoped(form.role); // STOCK_OFFICER: site optional (pinned when set)
+  const held = form.role ? [form.role, ...form.extraRoles] : form.extraRoles;
+  const scoped = held.some(isPlantScoped);
+  const optional = !scoped && held.some(isOptionallyScoped); // STOCK_OFFICER: site optional (pinned when set)
   const canPick = scoped || optional;
   const errors: Partial<Record<keyof FormState, string>> = {};
   if (form.name.trim().length < 2) errors.name = t("admin.users.err.name");
@@ -239,6 +263,15 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
   if (scoped && !form.plantId) errors.plantId = t("admin.users.err.plant");
   const err = (k: keyof FormState) => (touched ? errors[k] : undefined) ?? fieldError(save.error, k);
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
+  // a new main role leaves the extras it cannot be combined with
+  const setMain = (role: string) =>
+    setForm((f) => {
+      const extras: string[] = [];
+      for (const r of f.extraRoles) if (r !== role && canAddRole(r, [role, ...extras])) extras.push(r);
+      return { ...f, role, extraRoles: extras };
+    });
+  const toggleExtra = (role: string, on: boolean) =>
+    setForm((f) => ({ ...f, extraRoles: on ? [...f.extraRoles, role] : f.extraRoles.filter((r) => r !== role) }));
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -249,6 +282,7 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
       email: form.email.trim().toLowerCase(),
       phone: form.phone.trim() || null,
       role: form.role,
+      extraRoles: form.role === "SUPER_ADMIN" ? [] : form.extraRoles,
       plantId: canPick && form.plantId ? form.plantId : null,
       isActive: form.isActive,
     });
@@ -256,7 +290,9 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
 
   const roleOptions = (lookups?.roles ?? []).filter((r) => r.value !== "SUPER_ADMIN" || me?.role === "SUPER_ADMIN" || user?.role === "SUPER_ADMIN");
   const withSuper = me?.role === "SUPER_ADMIN" && !roleOptions.some((r) => r.value === "SUPER_ADMIN") ? [...roleOptions, { value: "SUPER_ADMIN", label: "Super Administrator" }] : roleOptions;
-  const roleChanged = !!user && form.role !== user.role;
+  const roleChanged = !!user && (form.role !== user.role || !sameSet(form.extraRoles, user.extraRoles ?? []));
+  const extraOptions = (lookups?.roles ?? []).filter((r) => r.value !== "SUPER_ADMIN" && r.value !== form.role);
+  const roleText = (r: string) => tx(`enums.role.${r}`, undefined, lookups?.roles.find((x) => x.value === r)?.label ?? r);
   return (
     <Modal
       open={open}
@@ -271,7 +307,7 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
       }
     >
       <form id="user-form" onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
-        {save.error && !fieldError(save.error, "name") && !fieldError(save.error, "email") && !fieldError(save.error, "plantId") ? (
+        {save.error && !fieldError(save.error, "name") && !fieldError(save.error, "email") && !fieldError(save.error, "plantId") && !fieldError(save.error, "extraRoles") ? (
           <div className="sm:col-span-2"><Alert tone="red">{save.error.message}</Alert></div>
         ) : null}
         <Field label={t("admin.users.field.name")} required error={err("name")} htmlFor="u-name" className="sm:col-span-2">
@@ -283,8 +319,8 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
         <Field label={t("admin.users.field.phone")} error={err("phone")} htmlFor="u-phone">
           <Input id="u-phone" type="tel" inputMode="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder={t("admin.users.field.phonePh")} />
         </Field>
-        <Field label={t("admin.users.col.role")} required error={err("role")} htmlFor="u-role" hint={isSelf ? t("admin.users.field.roleSelf") : undefined}>
-          <Select id="u-role" value={form.role} onChange={(e) => set("role", e.target.value)} disabled={isSelf} invalid={!!err("role")}>
+        <Field label={t("admin.users.field.mainRole")} required error={err("role")} htmlFor="u-role" hint={isSelf ? t("admin.users.field.roleSelf") : t("admin.users.field.mainRoleHint")}>
+          <Select id="u-role" value={form.role} onChange={(e) => setMain(e.target.value)} disabled={isSelf} invalid={!!err("role")}>
             <option value="" disabled>{t("admin.users.field.roleChoose")}</option>
             {withSuper.map((r) => <option key={r.value} value={r.value}>{tx(`enums.role.${r.value}`, undefined, r.label)}</option>)}
           </Select>
@@ -296,8 +332,42 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
           </Select>
         </Field>
         {form.role ? (
-          <div className="sm:col-span-2" aria-live="polite">
-            <Alert tone="blue" title={tx(`enums.role.${form.role}`, undefined, form.role)}>{tx(`enums.roleDesc.${form.role}`, undefined, "")}</Alert>
+          <fieldset className="min-w-0 sm:col-span-2">
+            <legend className="text-sm font-medium text-slate-700">{t("admin.users.field.extraRoles")}</legend>
+            {form.role === "SUPER_ADMIN" ? (
+              <p className="mt-1 text-xs text-slate-500">{t("admin.users.field.extraRolesSuper")}</p>
+            ) : (
+              <>
+                <p className="mt-1 text-xs text-slate-500">{t("admin.users.field.extraRolesHint")}</p>
+                <div className="mt-2 grid gap-x-4 gap-y-2 rounded-xl border border-line p-3 sm:grid-cols-2">
+                  {extraOptions.map((r) => {
+                    const on = form.extraRoles.includes(r.value);
+                    const allowed = on || canAddRole(r.value, held);
+                    return (
+                      <Checkbox
+                        key={r.value}
+                        label={<span className={cn("min-w-0", !allowed && "text-slate-400")}>{roleText(r.value)}</span>}
+                        checked={on}
+                        disabled={isSelf || !allowed}
+                        onChange={(e) => toggleExtra(r.value, e.target.checked)}
+                        className="min-w-0 items-start [&>input]:mt-0.5"
+                      />
+                    );
+                  })}
+                </div>
+                {extraOptions.some((r) => !form.extraRoles.includes(r.value) && !canAddRole(r.value, held)) ? (
+                  <p className="mt-1.5 text-xs text-slate-500">{t("admin.users.field.extraRolesSite")}</p>
+                ) : null}
+                {fieldError(save.error, "extraRoles") ? <p className="mt-1.5 text-xs text-red-600">{fieldError(save.error, "extraRoles")}</p> : null}
+              </>
+            )}
+          </fieldset>
+        ) : null}
+        {form.role ? (
+          <div className="space-y-2 sm:col-span-2" aria-live="polite">
+            {held.map((r) => (
+              <Alert key={r} tone="blue" title={roleText(r)}>{tx(`enums.roleDesc.${r}`, undefined, "")}</Alert>
+            ))}
           </div>
         ) : null}
         {user ? (

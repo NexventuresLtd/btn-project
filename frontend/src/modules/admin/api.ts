@@ -24,6 +24,8 @@ export interface AdminUser {
   name: string;
   phone: string | null;
   role: string;
+  /** further roles the person also works as (never SUPER_ADMIN) */
+  extraRoles: string[];
   isActive: boolean;
   mustChangePassword: boolean;
   lockedUntil: string | null;
@@ -37,6 +39,7 @@ export interface UserPayload {
   email?: string;
   phone: string | null;
   role: string;
+  extraRoles: string[];
   plantId: string | null;
   isActive: boolean;
 }

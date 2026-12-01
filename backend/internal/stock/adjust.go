@@ -241,14 +241,14 @@ func DecideAdjustment(ctx context.Context, tx pgx.Tx, lang i18n.Lang, a Actor, p
 	if x.Status != "PENDING" {
 		return x, httpx.NewKey(409, "invalid_state", "stock.err.adj_not_pending", "status", x.Status)
 	}
-	if a.Role != auth.RoleSuperAdmin && x.RequestedByID != nil && *x.RequestedByID == a.UserID {
+	if !a.Roles.IsSuperAdmin() && x.RequestedByID != nil && *x.RequestedByID == a.UserID {
 		return x, httpx.NewKey(403, "forbidden", "stock.err.own_request")
 	}
 	next := NextLevel(x.RequiredLevels, x.Approvals)
 	if next == nil {
 		next = &approvals.Level{Level: 1, Permission: string(ApprovePerm)}
 	}
-	if !CanApproveLevel(a.Role, *next, ApprovePerm) {
+	if !CanApproveLevel(a.Roles, *next, ApprovePerm) {
 		return x, httpx.NewKey(403, "forbidden", "stock.err.level_required", "level", next.Label)
 	}
 	now := db.Now()
@@ -258,7 +258,7 @@ func DecideAdjustment(ctx context.Context, tx pgx.Tx, lang i18n.Lang, a Actor, p
 			return x, err
 		}
 	} else {
-		x.Approvals = ApproveFrom(x.RequiredLevels, x.Approvals, *next, a.Role, ApprovePerm, Approval{UserID: a.UserID, Name: a.Name, At: now})
+		x.Approvals = ApproveFrom(x.RequiredLevels, x.Approvals, *next, a.Roles, ApprovePerm, Approval{UserID: a.UserID, Name: a.Name, At: now})
 		if NextLevel(x.RequiredLevels, x.Approvals) != nil {
 			if _, err := tx.Exec(ctx, `UPDATE stock_adjustment SET approvals=$2, updated_at=now() WHERE id=$1`, id, MustJSON(x.Approvals)); err != nil {
 				return x, err
@@ -337,16 +337,16 @@ func deref(s *string) string {
 }
 
 // adjustmentQueryKinds: the item kinds a role may see.
-func viewKinds(role auth.Role) []string {
+func viewKinds(roles auth.Roles) []string {
 	var k []string
-	if auth.Can(role, "stock.view") {
+	if roles.Can("stock.view") {
 		k = append(k, string(ItemProduct))
 	}
-	if auth.Can(role, "materials.view") || auth.Can(role, "stock.record") {
+	if roles.Can("materials.view") || roles.Can("stock.record") {
 		k = append(k, string(ItemMaterial))
 	}
 	return k
 }
 
 // ViewKinds is viewKinds for other P2 packages.
-func ViewKinds(role auth.Role) []string { return viewKinds(role) }
+func ViewKinds(roles auth.Roles) []string { return viewKinds(roles) }
