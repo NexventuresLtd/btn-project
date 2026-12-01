@@ -63,10 +63,10 @@ export function FilterBar({ filters, onChange, showPlant = true, showRange = tru
     { label: t("common.month"), from: monthStartISO(), to: today },
   ];
   return (
-    <div data-tour="filter-bar" className={cn("flex flex-wrap items-center gap-2", className)}>
+    <div data-tour="filter-bar" className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-2", className)}>
       {showRange ? (
         <>
-          <div className="flex items-center gap-1 rounded-xl border border-line bg-white px-2 shadow-[0_1px_0_rgb(12_35_75/0.02)]">
+          <div className="flex max-w-full min-w-0 items-center gap-1 rounded-xl border border-line bg-white px-2 shadow-[0_1px_0_rgb(12_35_75/0.02)] [&>div]:min-w-0 [&>div]:flex-1 [&>div>div]:min-w-0">
             <DateInput variant="bare" value={filters.from} max={filters.to} onChange={(v) => v && onChange({ from: v })} aria-label={t("common.fromDate")} />
             <span className="text-slate-300">–</span>
             <DateInput variant="bare" value={filters.to} min={filters.from} onChange={(v) => v && onChange({ to: v })} aria-label={t("common.toDate")} />

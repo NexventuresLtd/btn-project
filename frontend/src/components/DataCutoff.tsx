@@ -46,13 +46,13 @@ export function DataCutoff({ plantId, info, compact = false, className }: { plan
       role="note"
       title={data.note}
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-xs",
+        "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-xs",
         pending ? "bg-amber-50 text-amber-900 ring-1 ring-amber-200" : "text-slate-500",
         className,
       )}
     >
       {pending ? <CloudOff className="size-3.5 shrink-0" aria-hidden /> : <Clock3 className="size-3.5 shrink-0" aria-hidden />}
-      <span className="min-w-0 truncate">
+      <span className="min-w-0 sm:truncate">
         {t("reports.cutoff.short", { at: data.cutoffLabel })}
         {pending ? <> · <strong className="font-semibold">{t("reports.cutoff.pending", { sites: data.unsynchronisedNote ?? "" })}</strong></> : null}
       </span>

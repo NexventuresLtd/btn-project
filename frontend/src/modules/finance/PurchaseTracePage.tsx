@@ -44,7 +44,7 @@ export function PurchaseTracePage() {
               <option value="expenseId">{t("finance.trace.kind.expenseId")}</option>
             </Select>
           </label>
-          <label className="min-w-0 flex-1 text-sm text-slate-700">
+          <label className="min-w-0 flex-1 basis-40 text-sm text-slate-700">
             <span className="mb-1 block font-medium">{t("finance.trace.id")}</span>
             <Input value={id} onChange={(e) => setId(e.target.value)} placeholder={t("finance.trace.idPlaceholder")} className="h-10 w-full" />
           </label>

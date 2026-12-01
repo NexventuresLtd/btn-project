@@ -111,7 +111,7 @@ export function PieceWorkTab() {
       {d && d.workers.length && products.length ? (
         <div className="flex flex-wrap items-end justify-between gap-3 border-t border-line px-5 py-4">
           {locked && canEdit ? (
-            <Field label={t("workforce.piece.reason")} required className="min-w-64 flex-1" htmlFor="pw-reason">
+            <Field label={t("workforce.piece.reason")} required className="min-w-[min(16rem,100%)] flex-1" htmlFor="pw-reason">
               <Input id="pw-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
             </Field>
           ) : <span className="text-xs text-slate-500">{t("workforce.piece.zeroRemoves")}</span>}

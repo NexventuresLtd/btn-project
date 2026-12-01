@@ -32,13 +32,13 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
   return (
     <div className="min-h-svh bg-slate-50">
       <header className="sticky top-0 z-10 border-b border-line bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-6">
           <Link to={user ? "/" : "/login"} className="shrink-0"><img src={b.logoLightUrl} alt={b.name} className="h-8 w-auto max-w-[10rem] object-contain" /></Link>
-          <nav className="ml-auto flex items-center gap-1" aria-label={t("legal.contents")}>
+          <nav className="order-last flex w-full items-center gap-1 sm:order-none sm:ml-auto sm:w-auto" aria-label={t("legal.contents")}>
             <NavLink to="/terms" className={tab}>{t("legal.terms.title")}</NavLink>
             <NavLink to="/privacy" className={tab}>{t("legal.privacy.title")}</NavLink>
           </nav>
-          <LanguageSwitcher />
+          <LanguageSwitcher className="ml-auto sm:ml-0" />
         </div>
       </header>
 

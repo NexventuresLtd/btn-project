@@ -45,7 +45,7 @@ export function LanguageSwitcher({ variant = "light", className }: { variant?: "
         )}
       >
         <Flag lang={lang} className="h-[14px] w-5" />
-        <span className="max-w-[7rem] truncate">{LANG_NAMES[lang]}</span>
+        <span className="hidden max-w-[7rem] truncate sm:inline">{LANG_NAMES[lang]}</span>
       </button>
       {open ? (
         <ul role="menu" className="absolute right-0 z-50 mt-2 w-44 overflow-hidden rounded-xl border border-line bg-white py-1 text-slate-700 shadow-xl">

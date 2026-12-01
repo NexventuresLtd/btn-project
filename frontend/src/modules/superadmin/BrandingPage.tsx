@@ -190,7 +190,7 @@ export function BrandingPage() {
           <Button loading={saving} disabled={!dirty} onClick={() => void save()}>{t("common.saveChanges")}</Button>
         </>}
       />
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <div className="space-y-6">
           <Card>
             <CardHeader title={t("superadmin.branding.identity")} />

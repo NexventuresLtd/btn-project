@@ -289,7 +289,7 @@ function Detail({ r }: { r: ReportDetail }) {
               </ul>
               {r.actions.canAddNote ? (
                 <div className="flex flex-wrap items-end gap-2">
-                  <Field label={tt("production.addNote")} className="min-w-64 flex-1" error={fieldError(noteOnline.error, "body")}><Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={2000} placeholder={tt("production.notePlaceholder")} /></Field>
+                  <Field label={tt("production.addNote")} className="min-w-[min(16rem,100%)] flex-1" error={fieldError(noteOnline.error, "body")}><Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={2000} placeholder={tt("production.notePlaceholder")} /></Field>
                   <Button size="sm" variant="secondary" icon={<MessageSquarePlus className="size-3.5" />} disabled={!note.trim()} loading={noteOffline.isSaving || noteOnline.isPending} onClick={() => void addNote()}>{tt("production.saveNote")}</Button>
                 </div>
               ) : null}

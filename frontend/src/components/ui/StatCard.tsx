@@ -27,10 +27,10 @@ export function StatCard({ label, value, icon, tone = "navy", hint, delta, delta
   return (
     <Card className="p-5">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] font-medium text-slate-500">{label}</p>
-        {icon ? <span className={cn("grid size-9 place-items-center rounded-xl [&>svg]:size-[18px]", iconTones[tone])}>{icon}</span> : null}
+        <p className="min-w-0 text-[13px] font-medium [overflow-wrap:anywhere] text-slate-500">{label}</p>
+        {icon ? <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl max-[359px]:hidden [&>svg]:size-[18px]", iconTones[tone])}>{icon}</span> : null}
       </div>
-      <p className="tabular mt-2 text-[26px] leading-tight font-bold tracking-tight text-slate-900">{value}</p>
+      <p className="tabular mt-2 text-xl leading-tight font-bold tracking-tight [overflow-wrap:anywhere] text-slate-900 sm:text-[26px]">{value}</p>
       <div className="mt-1.5 flex items-center gap-2 text-xs">
         {delta != null && Number.isFinite(delta) ? (
           <span className={cn("inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold", good ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>
