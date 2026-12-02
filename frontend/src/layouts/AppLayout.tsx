@@ -20,6 +20,7 @@ import { GuideProvider, useGuide, NAV_REVEAL_EVENT, USER_MENU_EVENT } from "@/co
 import { NotificationBell } from "@/modules/notifications/NotificationBell";
 import { BellRing } from "lucide-react";
 import { MonitorSmartphone } from "lucide-react"; // F3: my devices
+import { FunctionSearch } from "@/components/FunctionSearch";
 import { LayoutContext } from "./LayoutContext";
 import { BottomNav, useBottomNav } from "./BottomNav";
 import { useInstallPrompt } from "@/lib/useInstallPrompt";
@@ -286,7 +287,7 @@ export function AppLayout() {
             <ViewAsBar />
             <header className="sticky top-0 z-10 flex h-[72px] items-center justify-between gap-2 border-b border-line bg-white/85 px-3 backdrop-blur-md sm:gap-4 sm:px-8">
               <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label={t("common.openMenu")}><Menu className="size-5" /></button>
-              <div className="hidden lg:block" />
+              <div className="hidden min-w-0 max-w-xl flex-1 lg:block" data-tour="function-search"><FunctionSearch /></div>
               <div className="flex items-center gap-1 sm:gap-2">
                 <ConnectionIndicator />
                 <NotificationBell />
@@ -295,6 +296,7 @@ export function AppLayout() {
                 <UserMenu />
               </div>
             </header>
+            <div className="border-b border-line bg-white px-3 py-2 sm:px-8 lg:hidden"><FunctionSearch /></div>
             <main id="main" className={cn("w-full px-4 py-7 sm:px-8", bottomNav && "pb-28 lg:pb-7")}>
               <OfflineDataBanner />
               <OnlineOnlyZone enabled={isOnlineOnlyPath(location.pathname)}>

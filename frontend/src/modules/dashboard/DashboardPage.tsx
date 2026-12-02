@@ -1,4 +1,3 @@
-import { FunctionSearch } from "@/components/FunctionSearch";
 import type { ReactNode } from "react";
 import { Banknote, Boxes, Factory, Gauge, HandCoins, ReceiptText, ShieldCheck, Wallet } from "lucide-react";
 import { useAuth } from "@/auth/AuthProvider";
@@ -132,8 +131,6 @@ export function DashboardPage() {
         }
         actions={can("reports.view") ? <div className="flex flex-wrap items-center gap-2">{can("money.view") ? <PdfButton path="/reports/pdf/management" params={{ from: filters.from, to: filters.to, plantId: filters.plantId || undefined }} label={t("dashboard.managementPdf")} variant="primary" /> : null}<ExportMenu path="/dashboard" params={{ from: filters.from, to: filters.to, plantId: filters.plantId || undefined }} /></div> : null}
       />
-
-      <FunctionSearch />
 
       <PasskeyBanner />
 

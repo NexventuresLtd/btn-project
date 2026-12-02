@@ -6,7 +6,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { cn } from "@/lib/cn";
 import { useT, type TKey } from "@/i18n";
 import type { LucideIcon } from "lucide-react";
-import { CalendarCheck, FilePlus2, KeyRound, Factory, Plus, ReceiptText, ShieldCheck, ShoppingCart, ArrowLeftRight, Target } from "lucide-react";
+import { ArrowDownToLine, Boxes, CalendarClock, CircleCheck, ClipboardCheck, DatabaseBackup, FileText, HandCoins, Package, PackageMinus, PiggyBank, Receipt, ShoppingBag, SlidersHorizontal, Store, Truck, Upload, UserCog, UserPlus, Wallet, CalendarCheck, FilePlus2, KeyRound, Factory, Plus, ReceiptText, ShieldCheck, ShoppingCart, ArrowLeftRight, Target } from "lucide-react";
 
 interface Action {
   labelKey: TKey;
@@ -19,15 +19,37 @@ interface Action {
 
 /** Things people do (not only pages): found by what they want to do. */
 const ACTIONS: Action[] = [
-  { labelKey: "search.act.addTarget", to: "/production/targets", icon: Target, permission: "production.targets", words: "target goal objective quota set add create plan" },
-  { labelKey: "search.act.newProduction", to: "/production/new", icon: Factory, permission: "production.record", words: "production report shift record add new enter output" },
+  { labelKey: "search.act.addTarget", to: "/production/targets", icon: Target, permission: "production.targets", words: "target goal objective quota set add create plan new" },
+  { labelKey: "search.act.newProduction", to: "/production/new", icon: Factory, permission: "production.record", words: "production report shift record add new enter output create" },
   { labelKey: "search.act.newSale", to: "/sales/new", icon: ShoppingCart, permission: "sales.create", words: "sale order quotation customer add new create" },
   { labelKey: "search.act.newRequest", to: "/procurement/requests/new", icon: FilePlus2, permission: "procurement.request", words: "purchase request buy requisition add new create" },
   { labelKey: "search.act.newOrder", to: "/procurement/orders/new", icon: ReceiptText, permission: "procurement.manage", words: "purchase order supplier buy add new create" },
-  { labelKey: "search.act.newTransfer", to: "/transfers/new", icon: ArrowLeftRight, permission: "transfers.request", words: "transfer move stock between sites add new" },
-  { labelKey: "search.act.attendance", to: "/attendance", icon: CalendarCheck, permission: "attendance.record", words: "attendance present absent workers roll call record" },
+  { labelKey: "search.act.newTransfer", to: "/transfers/new", icon: ArrowLeftRight, permission: "transfers.request", words: "transfer move stock between sites add new create" },
+  { labelKey: "search.act.attendance", to: "/attendance", icon: CalendarCheck, permission: "attendance.record", words: "attendance present absent workers roll call record add new create" },
   { labelKey: "search.act.password", to: "/account/password", icon: KeyRound, permission: "*", words: "password change reset account" },
   { labelKey: "search.act.security", to: "/account/security", icon: ShieldCheck, permission: "*", words: "security 2fa two step passkey fingerprint account" },
+  { labelKey: "search.act.receipt", to: "/materials", icon: Boxes, permission: "materials.record", words: "receive receipt delivery raw material cement supplies add new create" },
+  { labelKey: "search.act.usage", to: "/materials", icon: PackageMinus, permission: "materials.record", words: "use usage consume issue raw material add new create" },
+  { labelKey: "search.act.adjustStock", to: "/stock", icon: SlidersHorizontal, permission: "stock.adjust", words: "adjust correction stock finished goods write off damage add new create" },
+  { labelKey: "search.act.stockCount", to: "/stock-counts", icon: ClipboardCheck, permission: "stockcount.record", words: "stock count inventory physical count audit add new create" },
+  { labelKey: "search.act.customer", to: "/sales/customers", icon: UserPlus, permission: "customers.manage", words: "customer client buyer add new create" },
+  { labelKey: "search.act.delivery", to: "/sales/deliveries", icon: Truck, permission: "deliveries.create", words: "delivery note dispatch deliver truck add new create" },
+  { labelKey: "search.act.payment", to: "/sales", icon: HandCoins, permission: "payments.record", words: "payment receive customer paid collect money add new create" },
+  { labelKey: "search.act.income", to: "/income", icon: ArrowDownToLine, permission: "income.record", words: "income revenue received money record add new create" },
+  { labelKey: "search.act.expense", to: "/expenses", icon: Receipt, permission: "expenses.record", words: "expense cost spend record add new create" },
+  { labelKey: "search.act.pettyCash", to: "/petty-cash", icon: Wallet, permission: "pettycash.record", words: "petty cash float advance imprest record add new create" },
+  { labelKey: "search.act.budget", to: "/budgets", icon: PiggyBank, permission: "budgets.manage", words: "budget plan allocate add new create" },
+  { labelKey: "search.act.supplier", to: "/procurement/suppliers", icon: Store, permission: "procurement.manage", words: "supplier vendor add new create" },
+  { labelKey: "search.act.product", to: "/products", icon: ShoppingBag, permission: "catalog.manage", words: "product block paver item catalog add new create price" },
+  { labelKey: "search.act.material", to: "/materials/list", icon: Package, permission: "catalog.manage", words: "material raw material item catalog add new create" },
+  { labelKey: "search.act.worker", to: "/payroll/workers", icon: UserPlus, permission: "workers.register", words: "worker employee staff register add new hire create" },
+  { labelKey: "search.act.payroll", to: "/payroll", icon: HandCoins, permission: "payroll.prepare", words: "payroll wages salary pay period prepare sheet add new create" },
+  { labelKey: "search.act.user", to: "/admin/users", icon: UserCog, permission: "users.manage", words: "user account staff login role invite add new create" },
+  { labelKey: "search.act.approve", to: "/procurement/requests", icon: CircleCheck, permission: "procurement.approve", words: "approve approval request pending review add new create" },
+  { labelKey: "search.act.schedule", to: "/reports/schedules", icon: CalendarClock, permission: "reports.schedule", words: "schedule report email automatic recurring add new create" },
+  { labelKey: "search.act.exportData", to: "/admin/data-export", icon: DatabaseBackup, permission: "data.export", words: "export backup download data" },
+  { labelKey: "search.act.importData", to: "/admin/import", icon: Upload, permission: "masterdata.manage", words: "import upload excel csv data bulk add new create" },
+  { labelKey: "search.act.reports", to: "/reports", icon: FileText, permission: "reports.view", words: "report pdf print summary view" },
 ];
 
 interface Hit { key: string; label: string; to: string; icon: LucideIcon; kind: "page" | "action"; hay: string }
@@ -35,7 +57,7 @@ interface Hit { key: string; label: string; to: string; icon: LucideIcon; kind: 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /** Dashboard search: type what you want to do ("add target") and jump to the page that does it. */
-export function FunctionSearch() {
+export function FunctionSearch({ className }: { className?: string }) {
   const { t } = useT();
   const { can } = useAuth();
   const navigate = useNavigate();
@@ -61,7 +83,7 @@ export function FunctionSearch() {
     return index
       .filter((h) => words.every((w) => h.hay.includes(w)))
       .sort((a, b) => Number(norm(b.label).startsWith(words[0]!)) - Number(norm(a.label).startsWith(words[0]!)) || (a.kind === b.kind ? 0 : a.kind === "action" ? -1 : 1))
-      .slice(0, 8);
+      .slice(0, 9);
   }, [q, index]);
 
   const go = (h: Hit) => { setOpen(false); setQ(""); navigate(h.to); };
@@ -73,7 +95,7 @@ export function FunctionSearch() {
   };
 
   return (
-    <div ref={box} className="relative mb-5" onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node)) setOpen(false); }}>
+    <div ref={box} className={cn("relative", className)} onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node)) setOpen(false); }}>
       <label htmlFor="function-search" className="sr-only">{t("search.label")}</label>
       <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-slate-400" aria-hidden />
       <input
