@@ -45,6 +45,7 @@
   "error.not_found": "{what} not found",
   "error.origin": "Request origin not allowed",
   "error.plant_scope": "You can only work with records for your own plant",
+  "error.money_hidden": "Amounts are not available for your role",
   "error.too_large": "The request is too large",
   "error.too_many": "Too many requests. Please slow down and try again shortly.",
   "error.unauthorized": "Please sign in",

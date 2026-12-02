@@ -45,6 +45,7 @@
   "error.not_found": "{what} ntibonetse",
   "error.origin": "Aho ubusabe buturuka ntibyemewe",
   "error.plant_scope": "Ushobora gukorana gusa n'inyandiko z'uruganda rwawe",
+  "error.money_hidden": "Amafaranga ntagaragara ku nshingano zawe",
   "error.too_large": "Ubusabe ni bunini cyane",
   "error.too_many": "Ubusabe bwinshi cyane. Gabanya, maze ongera ugerageze nyuma y'akanya.",
   "error.unauthorized": "Nyamuneka injira muri sisitemu",

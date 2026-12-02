@@ -191,10 +191,10 @@ func TestProductsInsights(t *testing.T) {
 		t.Errorf("BTN-2 (black powder has no cost): %v", b2)
 	}
 
-	// supervisor: own site only (sales.view: sees money)
+	// supervisor: own site only, money hidden (no money.view)
 	out = e.Map(e.Do("GET", "/api/insights/products?month=2026-10", nil, f.sup))
 	hb = item(t, out["items"].([]any), f.hb20)
-	if hb["produced"] != num(1000) || hb["sold"] != num(400) || hb["revenue"] != num(600000) || len(out["sites"].([]any)) != 1 {
+	if hb["produced"] != num(1000) || hb["sold"] != num(400) || hb["revenue"] != nil || len(out["sites"].([]any)) != 0 {
 		t.Errorf("supervisor scope: %v sites %v", hb, out["sites"])
 	}
 

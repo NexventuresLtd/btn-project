@@ -45,6 +45,7 @@
   "error.not_found": "{what} introuvable",
   "error.origin": "Origine de la requête non autorisée",
   "error.plant_scope": "Vous ne pouvez travailler que sur les enregistrements de votre propre site",
+  "error.money_hidden": "Les montants ne sont pas disponibles pour votre rôle",
   "error.too_large": "La requête est trop volumineuse",
   "error.too_many": "Trop de requêtes. Veuillez ralentir et réessayer dans un instant.",
   "error.unauthorized": "Veuillez vous connecter",

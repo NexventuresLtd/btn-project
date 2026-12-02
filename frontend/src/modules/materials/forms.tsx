@@ -163,6 +163,7 @@ function useDefaults(defaultPlantId?: string) {
 export function ReceiveModal({ onClose, defaultPlantId }: { onClose: () => void; defaultPlantId?: string }) {
   const { t } = useT();
   const { pinned, opts, plantId } = useDefaults(defaultPlantId);
+  const { can } = useAuth();
   const f = useForm({ plantId, date: todayISO(), materialId: "", quantity: "", unitCost: "", supplier: "", reference: "", lotRef: "", note: "" });
   const m = useMutate(recordReceipt, { success: t("materials.toast.receipt"), invalidate: INVALIDATE, onSuccess: onClose });
   const err = (k: string) => fieldError(m.error, k);
@@ -188,14 +189,14 @@ export function ReceiveModal({ onClose, defaultPlantId }: { onClose: () => void;
         <Field label={t("materials.lotRef")} htmlFor="rc-lot" error={err("lotRef")} hint={t("materials.lotHint")}>
           <Input id="rc-lot" value={f.values.lotRef} onChange={(e) => f.set("lotRef", e.target.value)} maxLength={60} invalid={!!err("lotRef")} autoComplete="off" />
         </Field>
-        <Field
+        {can("money.view") ? <Field
           label={t("materials.unitCost")}
           htmlFor="rc-cost"
           error={err("unitCost")}
           hint={Number.isFinite(value) && value > 0 ? t("materials.valueIs", { value: formatRWF(value) }) : t("materials.unitCostHint")}
         >
           <Input id="rc-cost" type="number" inputMode="numeric" min="0" step="1" value={f.values.unitCost} onChange={(e) => f.set("unitCost", e.target.value)} invalid={!!err("unitCost")} className="tabular text-right" />
-        </Field>
+        </Field> : null}
       </div>
       <OnHand plantId={f.values.plantId} materialId={f.values.materialId} date={f.values.date} label={t("materials.beforeReceipt")} />
       <Field label={t("common.notes")} htmlFor="rc-note" error={err("note")}>

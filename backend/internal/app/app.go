@@ -24,6 +24,7 @@ import (
 	"btn-ops/internal/income"
 	"btn-ops/internal/insights"
 	"btn-ops/internal/masterdata"
+	"btn-ops/internal/moneyguard"
 	"btn-ops/internal/materials"
 	"btn-ops/internal/openapi"
 	"btn-ops/internal/payroll"
@@ -166,6 +167,7 @@ func New(d *deps.Deps, extra ...func(api fiber.Router)) *fiber.App {
 	api.Use(auth.RequireAuth())
 	api.Use(privacy.AccessLogger(d)) // F2 NFR-D2: logs views/exports of worker & customer personal data
 	api.Use(export.Middleware(d))    // F2 FIN-07/RPT-03: ?format=csv|xlsx|json and /export on registered reports
+	api.Use(moneyguard.Middleware()) // site roles never see amounts (inside export: exports are filtered too)
 	openapi.Register(api, app)       // F2 §9.2: /api/v1/openapi.json + /api/v1/docs
 	masterdata.Register(api, d)      // /api/masterdata/*, /api/lookups
 	users.Register(api, d)           // /api/users

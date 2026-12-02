@@ -20,6 +20,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** shown when the user has ANY of these; "*" = everyone */
   permission: string | string[];
+  /** only for people who may see amounts (money.view): the page is all about money */
+  money?: boolean;
   /** data-tour target id for the guided tour */
   tour?: string;
 }
@@ -67,9 +69,9 @@ export const NAV: NavGroup[] = [
       { labelKey: "layout.nav.sales", to: "/sales", icon: ShoppingCart, permission: ["sales.view", "deliveries.create"] },
       { labelKey: "layout.nav.deliveries", to: "/sales/deliveries", icon: Truck, permission: ["sales.view", "deliveries.create"] },
       { labelKey: "layout.nav.customers", to: "/sales/customers", icon: Building2, permission: "sales.view" },
-      { labelKey: "orders.nav.approvals", to: "/sales/approvals", icon: ShieldCheck, permission: ["sales.approve", "sales.cancel"] }, // P3
-      { labelKey: "orders.nav.reports", to: "/sales/reports", icon: BarChart3, permission: "sales.view" }, // P3
-      { labelKey: "orders.nav.charges", to: "/sales/delivery-charges", icon: Truck, permission: "masterdata.manage" }, // P3
+      { labelKey: "orders.nav.approvals", to: "/sales/approvals", icon: ShieldCheck, permission: ["sales.approve", "sales.cancel"], money: true }, // P3
+      { labelKey: "orders.nav.reports", to: "/sales/reports", icon: BarChart3, permission: "sales.view", money: true }, // P3
+      { labelKey: "orders.nav.charges", to: "/sales/delivery-charges", icon: Truck, permission: "masterdata.manage", money: true }, // P3
     ],
   },
   {
@@ -79,7 +81,7 @@ export const NAV: NavGroup[] = [
       { labelKey: "procurement.nav.requests", to: "/procurement/requests", icon: FilePlus2, permission: ["procurement.view", "procurement.request"] },
       { labelKey: "procurement.nav.orders", to: "/procurement/orders", icon: ReceiptText, permission: ["procurement.view", "procurement.receive"] },
       { labelKey: "procurement.nav.suppliers", to: "/procurement/suppliers", icon: Store, permission: ["procurement.view", "procurement.manage"] },
-      { labelKey: "procurement.nav.reports", to: "/procurement/reports", icon: BarChart3, permission: "procurement.view" },
+      { labelKey: "procurement.nav.reports", to: "/procurement/reports", icon: BarChart3, permission: "procurement.view", money: true },
     ],
   },
   {

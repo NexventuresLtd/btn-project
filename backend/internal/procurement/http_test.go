@@ -126,8 +126,11 @@ func TestRequestApprovalWorkflow(t *testing.T) {
 	body["lines"] = append(body["lines"].([]any), map[string]any{"itemType": "OTHER", "description": "Transport of cement", "unit": "trip", "quantity": 1, "estimatedUnitCost": 50000, "category": "expense_category:TRANSPORT"})
 	r := e.call("POST", "/api/procurement/requests", body, e.sup, 201)
 	id := r["id"].(string)
-	if r["status"] != "DRAFT" || r["estimatedTotal"].(float64) != 950000 || !strings.HasPrefix(r["number"].(string), "PR-") {
+	if r["status"] != "DRAFT" || r["estimatedTotal"] != nil || !strings.HasPrefix(r["number"].(string), "PR-") {
 		t.Fatalf("created: %v", r)
+	}
+	if got := e.call("GET", "/api/procurement/requests/"+id, nil, e.pm, 200); got["estimatedTotal"].(float64) != 950000 {
+		t.Fatalf("estimated total as money role: %v", got["estimatedTotal"])
 	}
 	if l := lines(r); l[0]["description"] != "Cement" || l[0]["unit"] != "BAG" || l[0]["category"] != "material_category:CEMENT" {
 		t.Fatalf("catalogue fill: %v", l[0])
@@ -441,7 +444,7 @@ func TestOrderReceiveInvoiceTrace(t *testing.T) {
 		t.Fatalf("PO pdf: %d", resp.StatusCode)
 	}
 	resp.Body.Close()
-	e.fails("GET", "/api/procurement/pdf/orders/"+poID, nil, e.sup2, 404, "")
+	e.fails("GET", "/api/procurement/pdf/orders/"+poID, nil, e.sup2, 403, "") // money-only endpoint: site roles are refused outright
 	ls := e.call("GET", "/api/procurement/orders?status=CLOSED", nil, e.fm, 200)
 	if ls["total"].(float64) != 1 {
 		t.Fatal(ls)
@@ -504,7 +507,8 @@ func TestOrderReceiveInvoiceTrace(t *testing.T) {
 	if !cement || catOrdered != tot["ordered"].(float64) || catInvoiced < 1_274_990 || catInvoiced > 1_275_000 {
 		t.Fatalf("by category must add up to the totals: %v", rep["byCategory"])
 	}
-	e.call("GET", "/api/procurement/reports/spend", nil, e.sup, 200) // SRS §8 Procurement: Sup. "C R"
+	e.call("GET", "/api/procurement/reports/spend", nil, e.pm, 200)
+	e.fails("GET", "/api/procurement/reports/spend", nil, e.sup, 403, "") // spend report is money-only: site roles are refused
 	e.fails("GET", "/api/procurement/reports/spend", nil, e.sales, 403, "")
 	e.fails("GET", "/api/procurement/reports/spend?groupBy=nope", nil, e.fm, 400, "groupBy")
 	resp = e.Do("GET", "/api/procurement/pdf/spend?groupBy=month&lang=fr", nil, e.fm)

@@ -130,8 +130,11 @@ func TestBlindCategoryCountVarianceApproval(t *testing.T) {
 		t.Fatalf("submitted %+v", sub)
 	}
 	sl := lineFor(sub, f.mat["CEMENT"])
-	if sl["variance"].(float64) != -8 || sub["summary"].(map[string]any)["absValue"].(float64) != 72000 {
+	if sl["variance"].(float64) != -8 || sub["summary"].(map[string]any)["absValue"] != nil {
 		t.Fatalf("variance %+v %+v", sl, sub["summary"])
+	}
+	if gv := count(f.ok(t, e.Do("GET", "/api/stock-counts/"+id, nil, f.gm), 200)); gv["summary"].(map[string]any)["absValue"].(float64) != 72000 {
+		t.Fatalf("variance value as money role %+v", gv["summary"])
 	}
 	// ledger unchanged until approval
 	if b := f.balance(t, "BTN-1", f.mat["CEMENT"]); b != 120 {

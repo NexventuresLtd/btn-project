@@ -4,6 +4,7 @@ import { getLang, useT } from "@/i18n";
 import { downloadFile, qs } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { Button } from "./Button";
+import { usePopoverPlacement } from "./popoverPlacement";
 
 export type ExportFormat = "csv" | "xlsx" | "json";
 
@@ -34,6 +35,7 @@ export function ExportMenu({ path, params, label, size = "md", className }: {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const place = usePopoverPlacement(ref, open, 256);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
@@ -69,7 +71,7 @@ export function ExportMenu({ path, params, label, size = "md", className }: {
         <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
       </Button>
       {open ? (
-        <div role="menu" aria-label={t("exports.menu.label")} className="absolute top-full right-0 z-40 mt-2 w-64 rounded-2xl border border-line bg-white p-1.5 shadow-xl">
+        <div role="menu" aria-label={t("exports.menu.label")} style={place} className="absolute top-full right-0 z-40 mt-2 w-64 rounded-2xl border border-line bg-white p-1.5 shadow-xl">
           {FORMATS.map((f, i) => (
             <button
               key={f.id}

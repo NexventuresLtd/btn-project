@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "@/i18n";
 import { addMonthsISO, calendarKeyTarget, dtf, formatDate, isoToDMY, monthGrid, parseDMY, shiftISO, todayISO } from "@/lib/dates";
+import { usePopoverPlacement } from "./popoverPlacement";
 import { cn } from "@/lib/cn";
 import { useFieldAria } from "./Field";
 
@@ -45,6 +46,7 @@ export function DateInput({ value, onChange, min, max, id, invalid, disabled, re
   const wrap = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const calPlace = usePopoverPlacement(wrap, open, 280, "left");
 
   useEffect(() => {
     setText(isoToDMY(value));
@@ -209,7 +211,7 @@ export function DateInput({ value, onChange, min, max, id, invalid, disabled, re
         </p>
       ) : null}
       {open ? (
-        <div id={`${inputId}-cal`} role="dialog" aria-modal="false" aria-label={t("datepicker.calendar")} className="absolute top-full left-0 z-50 mt-2 w-[17.5rem] rounded-2xl border border-line bg-white p-3 shadow-xl">
+        <div id={`${inputId}-cal`} role="dialog" aria-modal="false" aria-label={t("datepicker.calendar")} style={calPlace} className="absolute top-full left-0 z-50 mt-2 w-[17.5rem] rounded-2xl border border-line bg-white p-3 shadow-xl">
           <div className="mb-2 flex items-center justify-between">
             <button type="button" onClick={() => setFocusDay(addMonthsISO(focusDay, -1))} aria-label={t("datepicker.prevMonth")} className="grid size-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100">
               <ChevronLeft className="size-4" />

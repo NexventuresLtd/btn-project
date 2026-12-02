@@ -75,7 +75,7 @@ function SaleView({ sale }: { sale: SaleDetail }) {
   const canAmend = isAmendable(st) && can("sales.create") && !pending;
   const canCancel = ["DRAFT", "QUOTED", "CONFIRMED"].includes(st) && (can("sales.create") || can("sales.cancel")) && !pending;
   const cancelBlocked = activeDeliveries.length > 0 || sale.payments.length > 0;
-  const showMoney = can("sales.view") || can("sales.create");
+  const showMoney = can("money.view");
   const avail = useLineAvailability(sale.id, ["CONFIRMED", "IN_PRODUCTION", "FROM_STOCK", "READY", "DISPATCHED"].includes(st));
   const availBy = new Map(avail.data?.lines.map((l) => [l.saleLineId, l]));
 
@@ -197,7 +197,7 @@ function SaleView({ sale }: { sale: SaleDetail }) {
         actions={
           <>
             <div className="flex flex-wrap items-center gap-2">
-              {can("sales.view") ? <PdfButton path={`/sales/pdf/quotation/${sale.id}`} label={tt("orders.doc.quotation")} /> : null}
+              {can("money.view") ? <PdfButton path={`/sales/pdf/quotation/${sale.id}`} label={tt("orders.doc.quotation")} /> : null}
               {committed ? <PdfButton path={`/sales/pdf/confirmation/${sale.id}`} label={tt("orders.doc.confirmation")} /> : null}
               <PdfButton path={`/sales/pdf/order/${sale.id}`} label={isEditable(st) ? tt("sales.detail.proforma") : tt("sales.detail.orderPdf")} />
               <ExportMenu path={`/sales/${sale.id}`} />

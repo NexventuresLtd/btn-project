@@ -59,6 +59,10 @@ func TestPayrollOneUserPerRole(t *testing.T) {
 	p := do("POST", "/api/payroll/periods", M{"plantId": b1, "startDate": "2026-11-02", "endDate": "2026-11-08"}, sup, 201)
 	id := p["id"].(string)
 	p = do("POST", "/api/payroll/periods/"+id+"/calculate", nil, sup, 200)
+	if l := lineFor(t, p, w); l["grossAmount"] != nil {
+		t.Fatalf("supervisor must not see amounts: %v", l)
+	}
+	p = do("GET", "/api/payroll/periods/"+id, nil, gm, 200)
 	l := lineFor(t, p, w)
 	if num(l["daysWorked"]) != 2 || num(l["grossAmount"]) != 10_000 {
 		t.Fatalf("calculated line %v", l)

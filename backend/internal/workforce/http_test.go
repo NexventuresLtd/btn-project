@@ -46,6 +46,12 @@ func worker(t *testing.T, e *apptest.Env, plant, name, basis string, wage int) s
 
 func num(v any) float64 { return v.(float64) }
 
+// asMoney re-reads a wage sheet as a money-holding role: the site roles get every amount as null.
+func asMoney(t *testing.T, e *apptest.Env, tm *team, p M) M {
+	t.Helper()
+	return must(t, e, "GET", "/api/payroll/periods/"+p["id"].(string), nil, tm.gm, 200)
+}
+
 func must(t *testing.T, e *apptest.Env, method, path string, body any, u *testutil.TestUser, want int) M {
 	t.Helper()
 	r := e.Do(method, path, body, u)
@@ -149,6 +155,10 @@ func TestRateRulesAndWageCalculation(t *testing.T) {
 
 	// the sheet is calculated on creation
 	p := must(t, e, "POST", "/api/payroll/periods", M{"plantId": tm.b1, "startDate": "2026-11-02", "endDate": "2026-11-08"}, tm.sup, 201)
+	if l := lineOf(t, p, w); l["grossAmount"] != nil || l["netAmount"] != nil {
+		t.Fatalf("supervisor must not see amounts: %v", l)
+	}
+	p = asMoney(t, e, tm, p)
 	l := lineOf(t, p, w)
 	// 03/11: 5000 + 2h×900 ; 04/11: half 2600 ; 05/11 (worker rule, standard half/OT): 6000 + 1h×(6000×1.5/8 = 1125)
 	want := 5000 + 1800 + 2600 + 6000 + 1125
@@ -166,6 +176,7 @@ func TestRateRulesAndWageCalculation(t *testing.T) {
 	must(t, e, "POST", "/api/payroll/periods/"+id+"/calculate", nil, e.User(auth.RoleOperator), 403)
 	must(t, e, "POST", "/api/payroll/periods/"+id+"/calculate", nil, tm.sup2, 403) // other site
 	p = must(t, e, "POST", "/api/payroll/periods/"+id+"/calculate", nil, tm.sup, 200)
+	p = asMoney(t, e, tm, p)
 	if l = lineOf(t, p, w); num(l["grossAmount"]) != float64(want+6000) || p["calculatedAt"] == nil {
 		t.Fatalf("recalculated %v", l)
 	}
@@ -175,12 +186,14 @@ func TestRateRulesAndWageCalculation(t *testing.T) {
 		t.Fatalf("override without reason %d %v", r.StatusCode, fl)
 	}
 	p = must(t, e, "PUT", "/api/payroll/periods/"+id+"/lines", M{"lines": []M{{"workerId": w, "daysWorked": 4, "overrideReason": "Worked Sunday, paper sheet", "foodDeduction": 1000}}}, tm.sup, 200)
+	p = asMoney(t, e, tm, p)
 	l = lineOf(t, p, w)
 	// 4 days at the last rates (6000) + overtime 3h... overtime stays as calculated (3 h × 1125) + food
 	if l["isOverride"] != true || num(l["grossAmount"]) != 4*6000+3*1125 || num(l["calculatedGross"]) != float64(want+6000) || num(l["netAmount"]) != 4*6000+3*1125-1000 {
 		t.Fatalf("override %v", l)
 	}
 	p = must(t, e, "POST", "/api/payroll/periods/"+id+"/calculate", nil, tm.sup, 200)
+	p = asMoney(t, e, tm, p)
 	if l = lineOf(t, p, w); l["isOverride"] != true || num(l["foodDeduction"]) != 1000 || l["overrideReason"] != "Worked Sunday, paper sheet" {
 		t.Fatalf("override kept %v", l)
 	}
@@ -224,6 +237,7 @@ func TestPieceWork(t *testing.T) {
 	}
 	tm.record(t, tm.b1, "2026-11-03", tm.sup, M{"workerId": piece, "status": "PRESENT"}, M{"workerId": mixed, "status": "PRESENT", "overtimeHours": 2})
 	p := must(t, e, "POST", "/api/payroll/periods", M{"plantId": tm.b1, "startDate": "2026-11-02", "endDate": "2026-11-08"}, tm.sup, 201)
+	p = asMoney(t, e, tm, p)
 	if l := lineOf(t, p, piece); num(l["grossAmount"]) != 400*25 || num(l["pieceUnits"]) != 400 || num(l["basicAmount"]) != 0 {
 		t.Fatalf("piece line %v", l)
 	}
@@ -328,6 +342,7 @@ func TestLockCorrectionPaymentAndAdjustment(t *testing.T) {
 	// wage sheet: 2.5 days × 5000 for w → run the workflow and pay (MoMo by default, cash for w2)
 	p := must(t, e, "POST", "/api/payroll/periods", M{"plantId": tm.b1, "startDate": "2026-11-02", "endDate": "2026-11-04"}, tm.sup, 201)
 	id := p["id"].(string)
+	p = asMoney(t, e, tm, p)
 	lw, lw2 := lineOf(t, p, w), lineOf(t, p, w2)
 	if num(lw["grossAmount"]) != 12500 || num(lw2["grossAmount"]) != 12000 {
 		t.Fatalf("sheet %v %v", lw, lw2)
@@ -391,6 +406,7 @@ func TestLockCorrectionPaymentAndAdjustment(t *testing.T) {
 		t.Fatalf("adjustment %v", ok)
 	}
 	next := must(t, e, "POST", "/api/payroll/periods", M{"plantId": tm.b1, "startDate": "2026-11-05", "endDate": "2026-11-11"}, tm.sup, 201)
+	next = asMoney(t, e, tm, next)
 	if l := lineOf(t, next, w); num(l["adjustmentAmount"]) != 4376 || num(l["grossAmount"]) != 4376 {
 		t.Fatalf("next period adjustment %v", l)
 	}
@@ -444,6 +460,7 @@ func TestCrossSiteException(t *testing.T) {
 	}
 	// both halves are paid by the home site's sheet, the exception is counted
 	p := must(t, e, "POST", "/api/payroll/periods", M{"plantId": tm.b1, "startDate": "2026-11-09", "endDate": "2026-11-15"}, tm.sup, 201)
+	p = asMoney(t, e, tm, p)
 	l := lineOf(t, p, w)
 	if num(l["grossAmount"]) != 5000 || num(l["calculation"].(M)["exceptions"]) != 1 {
 		t.Fatalf("lent pay %v", l)

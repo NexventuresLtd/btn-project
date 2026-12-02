@@ -1,6 +1,7 @@
 package pdf
 
 import (
+	"regexp"
 	"strings"
 	"sync"
 	"unicode"
@@ -120,9 +121,31 @@ func runs(s string) []run {
 }
 
 // typesetter measures and draws text on a fpdf document (units: points).
-type typesetter struct{ p *fpdf.Fpdf }
+type typesetter struct {
+	p         *fpdf.Fpdf
+	hideMoney bool
+}
+
+// moneyText matches an amount written with its currency ("1,250,000 RWF", "-300 RWF", "RWF 1,000").
+var moneyText = regexp.MustCompile(`(?:RWF\s?-?\d[\d,.\x{00A0} ]*\d|-?\d(?:[\d,.\x{00A0} ]*\d)?\s?RWF)`)
+
+// HideMoney replaces the amounts in s with "—".
+func HideMoney(s string) string {
+	if !strings.Contains(s, "RWF") {
+		return s
+	}
+	return moneyText.ReplaceAllString(s, "—")
+}
+
+func (t typesetter) clean(s string) string {
+	if t.hideMoney {
+		return HideMoney(s)
+	}
+	return s
+}
 
 func (t typesetter) width(s string, size float64, bold bool) float64 {
+	s = t.clean(s)
 	style := ""
 	if bold {
 		style = "B"
@@ -137,6 +160,7 @@ func (t typesetter) width(s string, size float64, bold bool) float64 {
 
 // wrap breaks s into lines no wider than maxW (words; very long words are split by character).
 func (t typesetter) wrap(s string, size float64, bold bool, maxW float64) []string {
+	s = t.clean(s)
 	var lines []string
 	for _, para := range strings.Split(s, "\n") {
 		if strings.TrimSpace(para) == "" {
@@ -187,6 +211,7 @@ func splitWords(s string) []string {
 
 // draw writes one line with its baseline at y; align is "L", "R" or "C" within [x, x+w].
 func (t typesetter) draw(s string, x, y, w, size float64, bold bool, align string) {
+	s = t.clean(s)
 	style := ""
 	if bold {
 		style = "B"
@@ -207,6 +232,7 @@ func (t typesetter) draw(s string, x, y, w, size float64, bold bool, align strin
 
 // truncate shortens s with an ellipsis to fit maxW.
 func (t typesetter) truncate(s string, size float64, bold bool, maxW float64) string {
+	s = t.clean(s)
 	if t.width(s, size, bold) <= maxW {
 		return s
 	}

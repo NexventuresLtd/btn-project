@@ -45,6 +45,7 @@
   "error.not_found": "{what} አልተገኘም",
   "error.origin": "የጥያቄው ምንጭ አልተፈቀደም",
   "error.plant_scope": "መሥራት የሚችሉት በራስዎ ፋብሪካ መዛግብት ላይ ብቻ ነው",
+  "error.money_hidden": "መጠኖች ለእርስዎ ሚና አይገኙም",
   "error.too_large": "ጥያቄው በጣም ትልቅ ነው",
   "error.too_many": "ብዙ ጥያቄዎች ተልከዋል። እባክዎ ትንሽ ቆይተው ይሞክሩ።",
   "error.unauthorized": "እባክዎ ይግቡ",

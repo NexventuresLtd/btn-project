@@ -45,7 +45,7 @@ export function SalesListPage() {
   });
   const d = sales.data;
   const k = d?.kpis;
-  const showMoney = can("sales.view");
+  const showMoney = can("money.view");
 
   const columns: Column<SaleRow>[] = [
     {
@@ -158,9 +158,9 @@ export function SalesListPage() {
               <Button variant="secondary" icon={<ShieldAlert className="size-4" />} onClick={() => navigate("/sales/approvals")}>{t("orders.approvals.title")}</Button>
             ) : null}
             <Can permission="sales.view">
-              <Button variant="secondary" icon={<BarChart3 className="size-4" />} onClick={() => navigate("/sales/reports")}>{t("orders.report.title")}</Button>
-              <Button variant="secondary" icon={<Clock3 className="size-4" />} onClick={() => navigate("/sales/receivables")}>{t("sales.receivables.title")}</Button>
-              <div className="flex flex-wrap items-center gap-2"><PdfButton path="/sales/pdf/report" params={{ from: filters.from, to: filters.to, plantId: filters.plantId }} label={t("sales.list.reportPdf")} /><ExportMenu path="/sales" params={{ from: filters.from, to: filters.to, plantId: filters.plantId, status: status === "ALL" ? undefined : status, transportMode: transportMode || undefined }} /></div>
+              {showMoney ? <Button variant="secondary" icon={<BarChart3 className="size-4" />} onClick={() => navigate("/sales/reports")}>{t("orders.report.title")}</Button> : null}
+              {showMoney ? <Button variant="secondary" icon={<Clock3 className="size-4" />} onClick={() => navigate("/sales/receivables")}>{t("sales.receivables.title")}</Button> : null}
+              <div className="flex flex-wrap items-center gap-2">{showMoney ? <PdfButton path="/sales/pdf/report" params={{ from: filters.from, to: filters.to, plantId: filters.plantId }} label={t("sales.list.reportPdf")} /> : null}<ExportMenu path="/sales" params={{ from: filters.from, to: filters.to, plantId: filters.plantId, status: status === "ALL" ? undefined : status, transportMode: transportMode || undefined }} /></div>
             </Can>
             <Can permission="sales.create">
               <Button icon={<Plus className="size-4" />} onClick={() => navigate("/sales/new")}>{t("sales.list.new")}</Button>
@@ -185,7 +185,11 @@ export function SalesListPage() {
             footer={<Link to="/sales/receivables" className="text-xs font-semibold text-navy-700 hover:underline">{t("sales.list.viewAgeing")}</Link>}
           />
         </div>
-      ) : null}
+      ) : (
+        <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
+          <StatCard label={t("sales.list.kpiBlocks")} value={k ? formatInt(k.quantity) : "—"} icon={<Boxes />} tone="amber" hint={t("sales.list.kpiBlocksHint")} />
+        </div>
+      )}
 
       <OfflineOrdersCard />
 

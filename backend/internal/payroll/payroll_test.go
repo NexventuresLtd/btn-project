@@ -249,6 +249,16 @@ func (f *fx) saveLines(t *testing.T, id string, lines []M, u *testutil.TestUser)
 	return f.e.Map(r)
 }
 
+// asMoney re-reads a wage sheet as a role that may see amounts (the site roles get them as null).
+func (f *fx) asMoney(t *testing.T, id string) M {
+	t.Helper()
+	r := f.e.Do("GET", "/api/payroll/periods/"+id, nil, f.gm)
+	if r.StatusCode != 200 {
+		t.Fatalf("read period %d %s", r.StatusCode, f.e.Text(r))
+	}
+	return f.e.Map(r)
+}
+
 func (f *fx) step(t *testing.T, id, step string, u *testutil.TestUser, want int) M {
 	t.Helper()
 	r := f.e.Do("POST", "/api/payroll/periods/"+id+"/"+step, M{}, u)
@@ -360,6 +370,10 @@ func TestPeriodCreateAndLines(t *testing.T) {
 		{"workerId": f.w[1], "daysWorked": 0.5}, // 5,555 x 0.5 = 2,777.5 -> 2,778
 		{"workerId": f.w[2], "daysWorked": 0},
 	}, f.sup)
+	if l := lineFor(t, d, f.w[0]); l["grossAmount"] != nil || l["netAmount"] != nil || d["totals"].(M)["gross"] != nil {
+		t.Fatalf("supervisor must not see amounts: %v", l)
+	}
+	d = f.asMoney(t, id)
 	l0, l1 := lineFor(t, d, f.w[0]), lineFor(t, d, f.w[1])
 	if num(l0["grossAmount"]) != 55_100 || num(l0["netAmount"]) != 47_100 || l0["note"] != "late start" || num(l1["grossAmount"]) != 2778 || num(l1["netAmount"]) != 2778 || num(l1["daysWorked"]) != 0.5 {
 		t.Fatalf("lines %v %v", l0, l1)
@@ -377,6 +391,7 @@ func TestPeriodCreateAndLines(t *testing.T) {
 	// sheets beyond DRAFT keep their calculation (covered in the workflow test)
 	e.Do("PATCH", "/api/payroll/workers/"+f.w[0], M{"dailyWage": 9999}, f.fm1)
 	d = f.saveLines(t, id, []M{{"workerId": f.w[0], "daysWorked": 10}, {"workerId": f.w[1], "daysWorked": 1}}, f.sup)
+	d = f.asMoney(t, id)
 	if l := lineFor(t, d, f.w[0]); num(l["dailyWage"]) != 9999 || num(l["grossAmount"]) != 99_990 || l["isOverride"] != true || len(d["lines"].([]any)) != 2 {
 		t.Fatalf("rates %v", d["lines"])
 	}

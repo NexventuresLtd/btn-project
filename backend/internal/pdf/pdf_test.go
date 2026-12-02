@@ -132,3 +132,18 @@ func TestSendHeaders(t *testing.T) {
 		t.Fatalf("download: %v", resp.Header)
 	}
 }
+
+func TestHideMoney(t *testing.T) {
+	for in, want := range map[string]string{
+		"1,250,000 RWF":             "—",
+		"Total: -300 RWF due":       "Total: — due",
+		"RWF 1,000 paid":            "— paid",
+		"Value (RWF)":               "Value (RWF)",
+		"120 blocks":                "120 blocks",
+		"Labour 5,000 RWF + 7 RWF.": "Labour — + —.",
+	} {
+		if got := HideMoney(in); got != want {
+			t.Errorf("%q: got %q want %q", in, got, want)
+		}
+	}
+}

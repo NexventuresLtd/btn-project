@@ -11,6 +11,7 @@ import { Button } from "./Button";
 import { DateInput } from "./DateInput";
 import { Select } from "./Field";
 import { ShapeToggle, usePdfShape } from "./PdfShape";
+import { usePopoverPlacement } from "./popoverPlacement";
 import { pinnedPlantId } from "@/lib/scope";
 import { DataCutoff } from "@/components/DataCutoff"; // P7 RPT-06: data cut-off on every report screen
 
@@ -106,6 +107,7 @@ export function PdfButton({ path, params, label, variant = "secondary" }: { path
   const [shape, setShape] = usePdfShape();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const place = usePopoverPlacement(ref, open, 288);
   const full = `${path}${qs(params ?? {})}`;
 
   useEffect(() => {
@@ -137,7 +139,7 @@ export function PdfButton({ path, params, label, variant = "secondary" }: { path
         <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
       </Button>
       {open ? (
-        <div role="dialog" aria-label={t("common.pdfOptions")} className="absolute top-full right-0 z-40 mt-2 w-72 rounded-2xl border border-line bg-white p-3.5 shadow-xl">
+        <div role="dialog" aria-label={t("common.pdfOptions")} style={place} className="absolute top-full right-0 z-40 mt-2 w-72 rounded-2xl border border-line bg-white p-3.5 shadow-xl">
           <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">{t("common.pageShape")}</p>
           <ShapeToggle value={shape} onChange={setShape} size="sm" />
           <p className="mt-2 text-xs text-slate-500">{t("common.shapeHint")}</p>

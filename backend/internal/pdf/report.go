@@ -74,6 +74,9 @@ type Options struct {
 	LogoPNG     []byte // light-background logo (PNG or JPEG bytes); default embedded logo when empty
 	Primary     string // "#0C234B"
 	Accent      string // "#F59E0B"
+	// HideMoney replaces every amount in RWF with "—" (set by New for users without money.view: site roles
+	// never see money, whatever a report prints).
+	HideMoney bool
 }
 
 // Column describes a table column; Width is a flex weight (default 1).
@@ -198,7 +201,7 @@ func NewReport(o Options) *Report {
 		w, h = h, w
 	}
 	pw, ph := p.GetPageSize()
-	r := &Report{o: o, p: p, ts: typesetter{p}, pageW: pw, pageH: ph, contentW: pw - 2*padX}
+	r := &Report{o: o, p: p, ts: typesetter{p: p, hideMoney: o.HideMoney}, pageW: pw, pageH: ph, contentW: pw - 2*padX}
 	_, _ = w, h
 	r.primary = parseHex(o.Primary, rgb{0x0C, 0x23, 0x4B})
 	r.accent = parseHex(o.Accent, rgb{0xF5, 0x9E, 0x0B})
@@ -759,9 +762,12 @@ func New(c *fiber.Ctx, d *deps.Deps, o Options) (*Report, error) {
 	case "landscape":
 		o.Landscape = true
 	}
-	if o.GeneratedBy == "" {
-		if u := auth.FromCtx(c); u != nil {
+	if u := auth.FromCtx(c); u != nil {
+		if o.GeneratedBy == "" {
 			o.GeneratedBy = u.Name
+		}
+		if !u.Can("money.view") {
+			o.HideMoney = true
 		}
 	}
 	if err := fillBranding(ctx, d.Settings, &o); err != nil {

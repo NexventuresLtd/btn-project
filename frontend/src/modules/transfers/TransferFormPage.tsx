@@ -24,7 +24,7 @@ export function TransferFormPage() {
   const { t, tx } = useT();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const { data: lookups } = useLookups();
   const net = useConnectivity();
   const offline = useOfflineMutation<TransferRequestInput>(REQUEST_TYPE);
@@ -173,7 +173,7 @@ export function TransferFormPage() {
         <Card>
           <CardBody className="flex flex-wrap items-center justify-between gap-4">
             <div className="text-sm text-slate-600">
-              <p>{t("transfers.form.estimate")} <span className="tabular font-semibold text-slate-900">{formatRWF(estimate)}</span></p>
+              {can("money.view") ? <p>{t("transfers.form.estimate")} <span className="tabular font-semibold text-slate-900">{formatRWF(estimate)}</span></p> : null}
               <p className="mt-0.5 text-xs text-slate-500">
                 {levels.data?.levels.length
                   ? t("transfers.form.levels", { levels: levels.data.levels.map((x) => x.label).join(" → ") })

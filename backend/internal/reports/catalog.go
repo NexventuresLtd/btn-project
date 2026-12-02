@@ -169,13 +169,17 @@ func canAnyPerm(roles auth.Roles, ps []string) bool {
 	return false
 }
 
+// moneyReports are about amounts only; roles without money.view (site roles) do not get them.
+var moneyReports = map[string]bool{"sales-report": true, "orders-summary": true, "sales-receivables": true, "customers": true,
+	"procurement-spend": true, "procurement-expense": true}
+
 // CatalogFor lists the reports a person holding roles may open, grouped in a fixed order; empty groups are omitted.
 func CatalogFor(roles auth.Roles, lang i18n.Lang) []CatalogGroup {
 	out := []CatalogGroup{}
 	for _, g := range Groups {
 		list := []Entry{}
 		for _, x := range catalog {
-			if x.Group != g || !canAnyPerm(roles, x.Permissions) {
+			if x.Group != g || !canAnyPerm(roles, x.Permissions) || (moneyReports[x.Key] && !roles.Can("money.view")) {
 				continue
 			}
 			x.Title = i18n.T(lang, "reports.cat."+x.Key+".title")

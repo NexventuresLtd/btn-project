@@ -126,8 +126,12 @@ func TestPermissionsAndAuth(t *testing.T) {
 	// SRS §8: supervisor, stock officer and top management read clients & orders; only Sales creates
 	for _, u := range []*testutil.TestUser{f.sup, f.disp1, f.gm, f.adm} {
 		for _, p := range []string{"/api/sales", "/api/sales/deliveries", "/api/sales/meta", "/api/sales/customers", "/api/sales/receivables", "/api/sales/pdf/report"} {
-			if r := e.Do("GET", p, nil, u); r.StatusCode != 200 {
-				t.Errorf("%s GET %s: %d", u.Role, p, r.StatusCode)
+			want := 200
+			if (p == "/api/sales/receivables" || p == "/api/sales/pdf/report") && (u == f.sup || u == f.disp1) {
+				want = 403 // money-only endpoints: site roles hold no money.view
+			}
+			if r := e.Do("GET", p, nil, u); r.StatusCode != want {
+				t.Errorf("%s GET %s: %d, want %d", u.Role, p, r.StatusCode, want)
 			}
 		}
 		if r := e.Do("POST", "/api/sales", f.saleBody(false, line(f.hb20, 10, 1500)), u); r.StatusCode != 403 {
@@ -454,6 +458,14 @@ func TestDispatchPaymentsReturnsFlow(t *testing.T) {
 		t.Errorf("return scope: %d", r.StatusCode)
 	}
 	rs := status(t, e, "POST", "/api/sales/"+id+"/returns", M{"date": f.today, "plantId": f.plant1, "reason": "TEST broken", "lines": []M{{"productId": f.hb20, "quantity": 100}}}, f.disp1, 201)["sale"].(M)
+	if rs["totals"].(M)["returned"] != nil {
+		t.Errorf("returned value must be hidden from the dispatcher: %v", rs["totals"])
+	}
+	if g := status(t, e, "GET", "/api/sales/"+id, nil, f.gm, 200); g["sale"] != nil {
+		rs = g["sale"].(M)
+	} else {
+		rs = g
+	}
 	if f.stock(f.plant1, f.hb20) != 300 || num(rs["totals"].(M)["returned"]) != 100 || num(rs["returnable"].([]any)[0].(M)["returnable"]) != 300 {
 		t.Errorf("return: stock=%d %v", f.stock(f.plant1, f.hb20), rs["returnable"])
 	}
@@ -566,8 +578,17 @@ func TestPlantScopeOnSales(t *testing.T) {
 		if r := e.Do("GET", p, nil, f.disp2); r.StatusCode != 403 {
 			t.Errorf("sup2 %s: %d", p, r.StatusCode)
 		}
-		if r := e.Do("GET", p, nil, f.disp1); r.StatusCode != 200 {
-			t.Errorf("sup1 %s: %d", p, r.StatusCode)
+		want := 200
+		if strings.HasPrefix(p, "/api/sales/pdf/order/") {
+			want = 403 // order PDF carries prices: money-only, refused for site roles
+		}
+		if r := e.Do("GET", p, nil, f.disp1); r.StatusCode != want {
+			t.Errorf("sup1 %s: %d, want %d", p, r.StatusCode, want)
+		}
+		if strings.HasPrefix(p, "/api/sales/pdf/order/") {
+			if r := e.Do("GET", p, nil, f.gm); r.StatusCode != 200 {
+				t.Errorf("gm %s: %d", p, r.StatusCode)
+			}
 		}
 	}
 }

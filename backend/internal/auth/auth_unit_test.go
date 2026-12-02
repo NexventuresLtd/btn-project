@@ -151,6 +151,7 @@ var permGrants = map[Permission][]grant{
 	"payroll.pay": {{"wages", "U"}}, "workers.manage": {{"wages", "U"}}, "workers.register": {{"attendance", "C"}}, "wages.view": {{"wages", "R"}},
 	"reports.view": {{"reports", "R"}}, "reports.schedule": {{"admin", "CU"}},
 	"sync.resolve": {{"production", "U"}, {"attendance", "U"}, {"stock", "A"}},
+	"money.view":   {{"finance", "R"}, {"wages", "R"}},
 	"users.view":   {{"admin", "R"}}, "users.manage": {{"admin", "CU"}}, "masterdata.manage": {{"admin", "CU"}},
 	// catalog.manage: Admin C U, the Production Manager's production A and Top Mgt's procurement A (owner decision)
 	"catalog.manage": {{"admin", "CU"}, {"production", "A"}, {"procurement", "A"}},

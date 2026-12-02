@@ -129,7 +129,7 @@ export function DashboardPage() {
             <span>{user ? userRoles(user).map((r) => tx(`enums.role.${r}`, undefined, r === user.role ? user.roleLabel : r)).join(", ") : null}{user?.plant ? ` · ${user.plant.code}` : ""}</span>
           </span>
         }
-        actions={can("reports.view") ? <div className="flex flex-wrap items-center gap-2"><PdfButton path="/reports/pdf/management" params={{ from: filters.from, to: filters.to, plantId: filters.plantId || undefined }} label={t("dashboard.managementPdf")} variant="primary" /><ExportMenu path="/dashboard" params={{ from: filters.from, to: filters.to, plantId: filters.plantId || undefined }} /></div> : null}
+        actions={can("reports.view") ? <div className="flex flex-wrap items-center gap-2">{can("money.view") ? <PdfButton path="/reports/pdf/management" params={{ from: filters.from, to: filters.to, plantId: filters.plantId || undefined }} label={t("dashboard.managementPdf")} variant="primary" /> : null}<ExportMenu path="/dashboard" params={{ from: filters.from, to: filters.to, plantId: filters.plantId || undefined }} /></div> : null}
       />
 
       <PasskeyBanner />

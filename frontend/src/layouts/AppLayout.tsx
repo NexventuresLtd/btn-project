@@ -21,6 +21,9 @@ import { NotificationBell } from "@/modules/notifications/NotificationBell";
 import { BellRing } from "lucide-react";
 import { MonitorSmartphone } from "lucide-react"; // F3: my devices
 import { LayoutContext } from "./LayoutContext";
+import { BottomNav, useBottomNav } from "./BottomNav";
+import { useInstallPrompt } from "@/lib/useInstallPrompt";
+import { Download } from "lucide-react";
 
 function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
@@ -82,7 +85,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();
   const visible = useMemo(() => NAV.map((g) => ({
     ...g,
-    items: g.items.filter((i) => i.permission === "*" || (Array.isArray(i.permission) ? i.permission : [i.permission]).some(can)),
+    items: g.items.filter((i) => (!i.money || can("money.view")) && (i.permission === "*" || (Array.isArray(i.permission) ? i.permission : [i.permission]).some(can))),
   })).filter((g) => g.items.length > 0), [can]);
   const { enabled, current, choose } = useWorkspace(visible);
   // in a workspace: the dashboard stays on top, then that group only
@@ -175,6 +178,8 @@ function UserMenu() {
   const { t, tx } = useT();
   const [viewAsOpen, setViewAsOpen] = useState(false);
   const { startTour } = useGuide();
+  const install = useInstallPrompt();
+  const [iosHint, setIosHint] = useState(false);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -219,6 +224,12 @@ function UserMenu() {
           <button role="menuitem" onClick={() => go("/notifications/preferences")} className={item}><BellRing className="size-4 shrink-0 text-slate-400" /> {t("notifications.settings")}</button>
           <button role="menuitem" onClick={() => go("/account/password")} className={item}><KeyRound className="size-4 shrink-0 text-slate-400" /> {t("layout.menu.changePassword")}</button>
           <button role="menuitem" onClick={() => { setOpen(false); startTour(); }} className={item}><Compass className="size-4 shrink-0 text-slate-400" /> {t("layout.menu.takeTour")}</button>
+          {install.canPrompt || install.ios ? (
+            <>
+              <button role="menuitem" onClick={() => { if (install.canPrompt) { setOpen(false); void install.install(); } else setIosHint((v) => !v); }} className={item}><Download className="size-4 shrink-0 text-slate-400" /> {t("layout.menu.install")}</button>
+              {iosHint && !install.canPrompt ? <p className="px-4 pb-2 text-xs leading-snug text-slate-500">{t("layout.install.iosHint")}</p> : null}
+            </>
+          ) : null}
           <button role="menuitem" onClick={() => go("/help")} className={item}><LifeBuoy className="size-4 shrink-0 text-slate-400" /> {t("layout.menu.help")}</button>
           <button role="menuitem" onClick={() => go("/terms")} className={item}><FileText className="size-4 shrink-0 text-slate-400" /> {t("legal.terms.title")}</button>
           <button role="menuitem" onClick={() => go("/privacy")} className={item}><Lock className="size-4 shrink-0 text-slate-400" /> {t("legal.privacy.title")}</button>
@@ -256,6 +267,7 @@ export function AppLayout() {
     isMobile: () => window.matchMedia("(max-width: 1023px)").matches,
   }), []);
   const closeNav = useCallback(() => setMobileOpen(false), []);
+  const bottomNav = useBottomNav();
 
   return (
     <LayoutContext.Provider value={ctx}>
@@ -283,7 +295,7 @@ export function AppLayout() {
                 <UserMenu />
               </div>
             </header>
-            <main id="main" className="w-full px-4 py-7 sm:px-8">
+            <main id="main" className={cn("w-full px-4 py-7 sm:px-8", bottomNav && "pb-28 lg:pb-7")}>
               <OfflineDataBanner />
               <OnlineOnlyZone enabled={isOnlineOnlyPath(location.pathname)}>
                 <Suspense fallback={<PageLoader />}>
@@ -293,6 +305,7 @@ export function AppLayout() {
             </main>
           </div>
         </div>
+        {bottomNav ? <BottomNav /> : null}
       </GuideProvider>
     </LayoutContext.Provider>
   );

@@ -36,7 +36,8 @@ function RequestForm({ id, initial, number }: { id?: string; initial?: RequestIn
   const { t, tx } = useT();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const showMoney = can("money.view");
   const { data: lookups } = useLookups();
   const suppliers = useSupplierOptions();
   const net = useConnectivity();
@@ -183,9 +184,11 @@ function RequestForm({ id, initial, number }: { id?: string; initial?: RequestIn
                   <Field label={unit ? t("procurement.field.quantityUnit", { unit }) : t("procurement.field.quantity")} required error={fe(p + "quantity")} className="sm:col-span-2 lg:col-span-1">
                     <Input type="number" inputMode="decimal" min={0} step={l.itemType === "PRODUCT" ? 1 : "any"} value={l.quantity} onChange={(e) => upd(i, { quantity: e.target.value })} className="text-right" invalid={!!fe(p + "quantity")} />
                   </Field>
-                  <Field label={t("procurement.field.estUnitCost")} error={fe(p + "estimatedUnitCost")} className="sm:col-span-2 lg:col-span-2">
-                    <Input type="number" inputMode="numeric" min={0} step={1} value={l.estimatedUnitCost} onChange={(e) => upd(i, { estimatedUnitCost: e.target.value })} className="text-right" />
-                  </Field>
+                  {showMoney ? (
+                    <Field label={t("procurement.field.estUnitCost")} error={fe(p + "estimatedUnitCost")} className="sm:col-span-2 lg:col-span-2">
+                      <Input type="number" inputMode="numeric" min={0} step={1} value={l.estimatedUnitCost} onChange={(e) => upd(i, { estimatedUnitCost: e.target.value })} className="text-right" />
+                    </Field>
+                  ) : null}
                   <Field label={t("procurement.field.category")} error={fe(p + "category")} className="sm:col-span-2 lg:col-span-2">
                     <Select value={l.category} onChange={(e) => upd(i, { category: e.target.value })}>
                       <option value="">{t("procurement.form.fromCatalogue")}</option>
@@ -204,7 +207,7 @@ function RequestForm({ id, initial, number }: { id?: string; initial?: RequestIn
           </div>
           <datalist id="proc-units">{(ref.unit ?? []).map((u) => <option key={u.code} value={String((u.metadata as { symbol?: string }).symbol ?? u.code)} />)}</datalist>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-slate-50/60 px-5 py-3">
-            <p className="text-sm text-slate-600">{t("procurement.form.estimate")}: <span className="tabular font-semibold text-slate-900">{formatRWF(total)}</span></p>
+            {showMoney ? <p className="text-sm text-slate-600">{t("procurement.form.estimate")}: <span className="tabular font-semibold text-slate-900">{formatRWF(total)}</span></p> : <span />}
             <p className="text-xs text-slate-500">{t("procurement.form.approvalHint")}</p>
           </div>
         </Card>

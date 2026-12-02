@@ -44,6 +44,9 @@ var moneyPerms = []auth.Permission{"sales.view", "expenses.view", "income.view",
 
 // CanSeeMoney reports whether u may see revenue, costs and profit.
 func CanSeeMoney(u *auth.User) bool {
+	if !u.Can("money.view") {
+		return false
+	}
 	for _, p := range moneyPerms {
 		if u.Can(p) {
 			return true

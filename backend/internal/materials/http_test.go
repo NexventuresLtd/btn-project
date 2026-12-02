@@ -113,7 +113,7 @@ func TestReceipt(t *testing.T) {
 		t.Fatalf("receipt %d %s", r.StatusCode, e.Text(r))
 	}
 	out := e.Map(r)
-	if out["quantity"].(float64) != 400.5 || out["unitCost"].(float64) != 9500 || out["supplier"] != "CIMERWA" || out["type"] != "RECEIPT" ||
+	if out["quantity"].(float64) != 400.5 || out["unitCost"] != nil || out["supplier"] != "CIMERWA" || out["type"] != "RECEIPT" ||
 		out["note"] != nil || out["date"] != f.d1 || out["transferGroup"] != nil || out["id"] == "" {
 		t.Fatalf("shape %+v", out)
 	}

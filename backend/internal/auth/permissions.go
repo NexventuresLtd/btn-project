@@ -143,6 +143,11 @@ var Matrix = []permRule{
 	{"reports.view", rr(MD, GM, OA, PM, SM, FM, SUP, STO, PRO, SYS)},
 	{"reports.schedule", rr(SYS)}, // scheduled report recipients (a setting)
 
+	// Money: amounts in RWF (prices, order values, revenue, wages, costs, spending) — the roles §8 lets read Finance
+	// or wages. Supervisors, Lead Operators, Operators and the Stock Officer work with quantities only and never see an
+	// amount (owner decision); see internal/moneyguard.
+	{"money.view", rr(MD, GM, OA, PM, SM, FM, PRO, SYS)},
+
 	{"sync.resolve", rr(PM, SUP)}, // §5.5: supervisor resolves own-site conflicts, PM reviews negative stock
 
 	// SRS §8 "Users, settings, audit": Top Mgt R · Admin C R U.

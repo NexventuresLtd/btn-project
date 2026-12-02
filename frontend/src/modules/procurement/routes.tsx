@@ -26,5 +26,5 @@ export const procurementRoutes: RouteObject[] = [
   { path: "/procurement/orders/:id", element: <RequirePermission permission={ORDERS}><OrderDetailPage /></RequirePermission> },
   { path: "/procurement/suppliers", element: <RequirePermission permission={["procurement.view", "procurement.manage"]}><SuppliersPage /></RequirePermission> },
   { path: "/procurement/suppliers/:id", element: <RequirePermission permission={["procurement.view", "procurement.manage"]}><SupplierDetailPage /></RequirePermission> },
-  { path: "/procurement/reports", element: <RequirePermission permission="procurement.view"><ReportsPage /></RequirePermission> },
+  { path: "/procurement/reports", element: <RequirePermission permission="money.view"><ReportsPage /></RequirePermission> },
 ];
