@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -468,7 +469,10 @@ type saveCtx struct {
 	NewID  string // id for a new entry ("" = generated); offline entries use the client uuid (§6.3)
 	// CreatorID records who captured a new entry when another user applies it (conflict resolution); "" = UserID.
 	CreatorID string
-	Audit     func(in audit.Input) error
+	// CanSetTargets is production.targets (PRD-05): only then may the entry's line targets change; otherwise each line
+	// keeps the target it already has and a new line has none (see lockTargets).
+	CanSetTargets bool
+	Audit         func(in audit.Input) error
 }
 
 type saveOpts struct {
@@ -586,7 +590,17 @@ func saveReport(ctx context.Context, tx pgx.Tx, sc saveCtx, existing *reportRec,
 			}
 		}
 	}
-	if err := insertChildren(ctx, tx, id, sc.UserID, p.lines, p.usages, in.Flags, existing == nil || in.FlagsSet); err != nil {
+	lines := p.lines
+	if !sc.CanSetTargets {
+		lines = slices.Clone(p.lines) // p.lines is shared with the caller's conflict checks
+		var kept []lineRec
+		if existing != nil {
+			kept = existing.Lines
+		}
+		lockTargets(lines, kept)
+		lines = slices.DeleteFunc(lines, func(l inputLine) bool { return IsEmptyLine(l.LineQty) && len(l.Defects) == 0 })
+	}
+	if err := insertChildren(ctx, tx, id, sc.UserID, lines, p.usages, in.Flags, existing == nil || in.FlagsSet); err != nil {
 		return res, err
 	}
 	after, err := loadReport(ctx, tx, id)

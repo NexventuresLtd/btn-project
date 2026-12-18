@@ -4,6 +4,7 @@ package users
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
 
 	"btn-ops/internal/audit"
@@ -35,17 +36,18 @@ type PublicUser struct {
 	CreatedAt          time.Time  `json:"createdAt"`
 	Language           string     `json:"language"`
 	Plant              *plantRef  `json:"plant"`
+	RemovedAt          *time.Time `json:"-"` // set once the user is removed (never serialised: removed users are not listed)
 }
 
 const userSelect = `SELECT u.id, u.email, u.name, u.phone, u.role::text, u."extraRoles"::text[], u."isActive", u."mustChangePassword", u."lockedUntil", u."lastLoginAt",
-	u."createdAt", u.language, p.id, p.code, p.name FROM "User" u LEFT JOIN "Plant" p ON p.id = u."plantId"`
+	u."createdAt", u.language, u.removed_at, p.id, p.code, p.name FROM "User" u LEFT JOIN "Plant" p ON p.id = u."plantId"`
 
 func scanUser(r pgx.Row) (*PublicUser, error) {
 	var u PublicUser
 	var pid, pcode, pname *string
 	var extra []string
 	if err := r.Scan(&u.ID, &u.Email, &u.Name, &u.Phone, &u.Role, &extra, &u.IsActive, &u.MustChangePassword, &u.LockedUntil, &u.LastLoginAt,
-		&u.CreatedAt, &u.Language, &pid, &pcode, &pname); err != nil {
+		&u.CreatedAt, &u.Language, &u.RemovedAt, &pid, &pcode, &pname); err != nil {
 		return nil, err
 	}
 	if pid != nil {
@@ -69,8 +71,11 @@ func Register(r fiber.Router, d *deps.Deps) {
 	g := r.Group("/users")
 	manage := auth.RequirePermission("users.manage")
 	g.Get("/", auth.RequirePermission("users.manage", "users.view"), h.list) // SRS §8: Top Mgt R, Admin C R U
+	g.Get("/removed", manage, h.listRemoved)
 	g.Post("/", manage, h.create)
 	g.Patch("/:id", manage, h.update)
+	g.Delete("/:id", manage, h.remove)
+	g.Post("/:id/restore", manage, h.restore)
 	g.Post("/:id/reset-password", manage, h.resetPassword)
 	g.Post("/:id/unlock", manage, h.unlock)
 	g.Post("/:id/revoke-sessions", manage, h.revokeSessions)
@@ -82,9 +87,9 @@ func (h *handler) list(c *fiber.Ctx) error {
 	ctx := httpx.Ctx(c)
 	pg := httpx.Paginate(c, 50)
 	q := c.Query("q")
-	where, args := "", []any{}
+	where, args := ` WHERE u.removed_at IS NULL`, []any{}
 	if t := trim(q); t != "" {
-		where = ` WHERE u.name ILIKE $1 OR u.email ILIKE $1`
+		where += ` AND (u.name ILIKE $1 OR u.email ILIKE $1)`
 		args = append(args, "%"+escapeLike(t)+"%")
 	}
 	var total int
@@ -221,6 +226,7 @@ func (h *handler) update(c *fiber.Ctx) error {
 		return err
 	}
 	name := v.OptStr("name").Trim().Min(2).Max(120)
+	email := v.OptStr("email").Trim().Lower().Email("v.email")
 	phone := v.NullStr("phone").Trim().Max(30)
 	roleS := v.OptStr("role").OneOf(roleStrings())
 	extraGiven := v.Has("extraRoles")
@@ -233,6 +239,7 @@ func (h *handler) update(c *fiber.Ctx) error {
 	lang := httpx.Lang(c)
 
 	var after *PublicUser
+	emailChanged := false
 	err = db.Tx(ctx, h.d.Pool, func(tx pgx.Tx) error {
 		// Lock all super admins so the "last one" check cannot race.
 		if _, err := tx.Exec(ctx, `SELECT id FROM "User" WHERE role='SUPER_ADMIN' ORDER BY id FOR UPDATE`); err != nil {
@@ -241,6 +248,25 @@ func (h *handler) update(c *fiber.Ctx) error {
 		before, err := getUser(ctx, tx, id)
 		if err != nil {
 			return err
+		}
+		if before.RemovedAt != nil {
+			return httpx.Conflict("users.edit_removed") // restore it first
+		}
+		newEmail := ""
+		if email.Present() && !strings.EqualFold(email.Get(), before.Email) {
+			// the email is the sign-in name and where codes and temporary passwords go: an administrator who mistypes
+			// their own would lock themselves out, so another administrator changes it
+			if id == actor.ID {
+				return httpx.BadRequest("users.cannot_email_self", nil)
+			}
+			var taken bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM "User" WHERE lower(email) = lower($1) AND id <> $2)`, email.Get(), id).Scan(&taken); err != nil {
+				return err
+			}
+			if taken {
+				return httpx.BadRequest("error.validation", map[string]string{"email": i18n.T(lang, "users.email_taken")})
+			}
+			newEmail = email.Get()
 		}
 		role := before.Role
 		if roleS.Present() {
@@ -296,6 +322,9 @@ func (h *handler) update(c *fiber.Ctx) error {
 		if name.Present() {
 			add("name", name.Get(), "")
 		}
+		if newEmail != "" {
+			add("email", newEmail, "")
+		}
 		if v.Has("phone") {
 			add("phone", phone.Ptr(), "")
 		}
@@ -318,16 +347,24 @@ func (h *handler) update(c *fiber.Ctx) error {
 		if _, err := tx.Exec(ctx, `UPDATE "User" SET `+join(sets)+` WHERE id=$1`, args...); err != nil {
 			return err
 		}
+		summary := ""
+		if newEmail != "" {
+			emailChanged, summary = true, "Changed sign-in email"
+			// codes already sent to the old address must not work any more
+			if _, err := tx.Exec(ctx, `UPDATE "OtpChallenge" SET "consumedAt" = now() WHERE "userId" = $1 AND "consumedAt" IS NULL`, id); err != nil {
+				return err
+			}
+		}
 		if after, err = getUser(ctx, tx, id); err != nil {
 			return err
 		}
-		return audit.Record(c, tx, audit.Input{Action: "users.update", Entity: "User", EntityID: id, Before: before, After: after})
+		return audit.Record(c, tx, audit.Input{Action: "users.update", Entity: "User", EntityID: id, Summary: summary, Before: before, After: after})
 	})
 	if err != nil {
 		return err
 	}
-	// Role / active changes take effect immediately.
-	if active.Present() && !active.Get() || roleS.Present() || extraGiven {
+	// Role / active / email changes take effect immediately.
+	if active.Present() && !active.Get() || roleS.Present() || extraGiven || emailChanged {
 		if err := h.d.Auth.RevokeAllSessions(ctx, id, ""); err != nil {
 			return err
 		}
@@ -340,6 +377,9 @@ func (h *handler) target(c *fiber.Ctx) (*PublicUser, error) {
 	t, err := getUser(httpx.Ctx(c), h.d.Pool, c.Params("id"))
 	if err != nil {
 		return nil, err
+	}
+	if t.RemovedAt != nil {
+		return nil, httpx.Conflict("users.edit_removed")
 	}
 	return t, requireSuperFor(auth.MustUser(c), t.Role)
 }

@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ChevronDown, ChevronRight, CopyPlus, Lock, Plus, Save, Send, Trash2, WifiOff } from "lucide-react";
+import { ChevronRight, CopyPlus, Lock, Plus, Save, Send, Trash2, WifiOff } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Card, CardBody, CardHeader, Checkbox, ErrorState, Field, Input, PageHeader, PageLoader, Select, Textarea, DateInput, radioGroupKeys } from "@/components/ui";
+import { Alert, Button, Card, CardBody, CardHeader, Checkbox, ErrorState, Field, Input, Modal, PageHeader, PageLoader, Select, Textarea, DateInput, radioGroupKeys } from "@/components/ui";
 import { useAuth } from "@/auth/AuthProvider";
 import { sitesOnly, useLookups, type RefItem } from "@/hooks/useLookups";
 import { fieldError, useMutate } from "@/hooks/useMutate";
@@ -38,7 +38,6 @@ interface LineRow {
   producedQty: string;
   sampleQty: string;
   defects: DefectRow[];
-  open: boolean;
 }
 interface MaterialRow {
   key: string;
@@ -49,7 +48,7 @@ interface MaterialRow {
 let seq = 0;
 const key = () => `r${++seq}`;
 const int = (s: string) => (s.trim() === "" ? 0 : Math.max(0, Math.trunc(Number(s)) || 0));
-const emptyLine = (productId: string, batchRef = ""): LineRow => ({ key: key(), productId, batchRef, additionalBatch: false, targetQty: "", producedQty: "", sampleQty: "", defects: [], open: false });
+const emptyLine = (productId: string, batchRef = ""): LineRow => ({ key: key(), productId, batchRef, additionalBatch: false, targetQty: "", producedQty: "", sampleQty: "", defects: [] });
 const toStr = (n: number) => (n ? String(n) : "");
 const normBatch = (s: string, shift: Shift) => (s.trim().replace(/\s+/g, " ") || defaultBatch(shift)).toLowerCase();
 
@@ -95,7 +94,8 @@ function ReportForm({ existing, correction = false }: { existing?: ReportDetail;
   const { t, tx } = useT();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const canSetTarget = can("production.targets"); // PRD-05: the production manager sets targets; the supervisor only sees them
   const net = useConnectivity();
   const { data: lookups } = useLookups();
   const products = lookups?.products ?? [];
@@ -117,7 +117,6 @@ function ReportForm({ existing, correction = false }: { existing?: ReportDetail;
           key: key(), productId: l.productId, batchRef: l.batchRef, additionalBatch: l.additionalBatch, targetQty: toStr(l.targetQty), producedQty: toStr(l.producedQty), sampleQty: toStr(l.sampleQty),
           defects: l.defects.map((d) => ({ key: key(), reasonCode: d.reasonCode, qty: String(d.qty), note: d.note ?? "" })).concat(
             l.unclassifiedDefects > 0 ? [{ key: key(), reasonCode: l.damageHandQty > 0 && !l.defects.length ? "HANDLING" : "OTHER", qty: String(l.unclassifiedDefects), note: "" }] : []),
-          open: false,
         }))
       : products.map((p) => emptyLine(p.id)),
   );
@@ -129,6 +128,7 @@ function ReportForm({ existing, correction = false }: { existing?: ReportDetail;
   const [downtimeNote, setDowntimeNote] = useState(existing?.downtimeNote ?? "");
   const [notes, setNotes] = useState(existing?.notes ?? "");
   const [addProduct, setAddProduct] = useState("");
+  const [defectKey, setDefectKey] = useState<string | null>(null); // the line whose defects are open in the popup
   const [dirty, setDirty] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   useDirtyForm(dirty);
@@ -264,6 +264,19 @@ function ReportForm({ existing, correction = false }: { existing?: ReportDetail;
   const updateUsage = touch((k: string, p: Partial<MaterialRow>) => setUsages((us) => us.map((u) => (u.key === k ? { ...u, ...p } : u))));
   const busy = online.isPending || correct.isPending || savingLocal !== null;
 
+  const openDefects = (lineKey: string) => {
+    setLines((ls) => ls.map((l) => (l.key === lineKey && !l.defects.length ? { ...l, defects: [{ key: key(), reasonCode: "", qty: "", note: "" }] } : l)));
+    setDefectKey(lineKey);
+  };
+  // closing the popup drops reasons left empty, so they neither linger in the row nor count as entered
+  const closeDefects = () => {
+    if (defectKey) setLines((ls) => ls.map((l) => (l.key === defectKey ? { ...l, defects: l.defects.filter((d) => d.reasonCode || int(d.qty) > 0) } : l)));
+    setDefectKey(null);
+  };
+  const defectLine = defectKey ? lines.find((l) => l.key === defectKey) : undefined;
+  const defectProduct = defectLine ? productById.get(defectLine.productId) ?? existingNames.get(defectLine.productId) : undefined;
+  const defectDamage = defectLine ? damage(defectLine) : { prod: 0, hand: 0 };
+
   const submitForm = (e: FormEvent) => {
     e.preventDefault();
     void save(true);
@@ -271,6 +284,7 @@ function ReportForm({ existing, correction = false }: { existing?: ReportDetail;
 
   const title = correction && existing ? t("production.correctTitle", { number: existing.number }) : existing ? t("production.editTitle", { number: existing.number }) : t("production.new");
   return (
+    <>
     <form onSubmit={submitForm} noValidate>
       <PageHeader
         title={title}
@@ -324,7 +338,7 @@ function ReportForm({ existing, correction = false }: { existing?: ReportDetail;
       </Card>
 
       <Card className="mb-5" >
-        <CardHeader title={t("production.byProduct")} description={t("production.byBatchHelp")} />
+        <CardHeader title={t("production.byProduct")} description={canSetTarget ? t("production.byBatchHelp") : `${t("production.byBatchHelp")} ${t("production.targetByManager")}`} />
         <div className="overflow-x-auto" data-tour="production-batches">
           <table className="w-full min-w-[980px] text-sm">
             <thead>
@@ -351,76 +365,48 @@ function ReportForm({ existing, correction = false }: { existing?: ReportDetail;
                 const rowErr = lineErr(l, "batchRef") ?? lineErr(l, "damageProdQty") ?? lineErr(l, "productId") ?? lineErr(l, "defects") ?? ["targetQty", "producedQty", "sampleQty"].map((f) => lineErr(l, f)).find(Boolean);
                 const nDef = l.defects.filter((x) => int(x.qty) > 0).length;
                 return (
-                  <Fragment key={l.key}>
-                    <tr className={cn(over || rowErr || clash ? "bg-red-50/40" : undefined)}>
-                      <td className="px-4 py-2 align-top">
-                        <p className="font-medium text-slate-800">{product?.name ?? t("production.unknownProduct")}</p>
-                        <p className="text-xs text-slate-400">{product?.code}</p>
-                        {rowErr || over ? <p className="mt-0.5 text-xs font-medium text-red-600">{rowErr ?? t("production.damageExceeds")}</p> : null}
-                      </td>
-                      <td className="px-2 py-2 align-top">
-                        <Input value={l.batchRef} onChange={(e) => updateLine(l.key, { batchRef: e.target.value })} placeholder={defaultBatch(shift)} maxLength={40} className="h-9 px-2.5" aria-label={t("production.batchOf", { name: product?.name ?? "" })} invalid={!!lineErr(l, "batchRef") || !!clash} />
-                        {clash || l.additionalBatch || lineErr(l, "batchRef") ? (
-                          <Checkbox className="mt-1 text-xs" checked={l.additionalBatch} onChange={(e) => updateLine(l.key, { additionalBatch: e.target.checked })} label={clash ? t("production.additionalBatchClash", { number: clash }) : t("production.additionalBatch")} />
-                        ) : null}
-                      </td>
-                      {(["targetQty", "producedQty"] as const).map((f) => (
-                        <td key={f} className="px-2 py-2 align-top">
+                  <tr key={l.key} className={cn(over || rowErr || clash ? "bg-red-50/40" : undefined)}>
+                    <td className="px-4 py-2 align-top">
+                      <p className="font-medium text-slate-800">{product?.name ?? t("production.unknownProduct")}</p>
+                      <p className="text-xs text-slate-400">{product?.code}</p>
+                      {rowErr || over ? <p className="mt-0.5 text-xs font-medium text-red-600">{rowErr ?? t("production.damageExceeds")}</p> : null}
+                    </td>
+                    <td className="px-2 py-2 align-top">
+                      <Input value={l.batchRef} onChange={(e) => updateLine(l.key, { batchRef: e.target.value })} placeholder={defaultBatch(shift)} maxLength={40} className="h-9 px-2.5" aria-label={t("production.batchOf", { name: product?.name ?? "" })} invalid={!!lineErr(l, "batchRef") || !!clash} />
+                      {clash || l.additionalBatch || lineErr(l, "batchRef") ? (
+                        <Checkbox className="mt-1 text-xs" checked={l.additionalBatch} onChange={(e) => updateLine(l.key, { additionalBatch: e.target.checked })} label={clash ? t("production.additionalBatchClash", { number: clash }) : t("production.additionalBatch")} />
+                      ) : null}
+                    </td>
+                    {(["targetQty", "producedQty"] as const).map((f) => (
+                      <td key={f} className="px-2 py-2 align-top">
+                        {f === "targetQty" && !canSetTarget ? (
+                          <span className="tabular flex h-9 items-center justify-end px-2.5 text-slate-600" title={t("production.targetByManager")}>{int(l.targetQty) ? formatInt(int(l.targetQty)) : "—"}</span>
+                        ) : (
                           <Input type="number" inputMode="numeric" min={0} step={1} value={l[f]} onChange={(e) => updateLine(l.key, { [f]: e.target.value })} className="tabular h-9 px-2.5 text-right" aria-label={`${t(f === "targetQty" ? "production.col.target" : "production.col.produced")} — ${product?.name ?? ""}`} invalid={!!lineErr(l, f)} placeholder="0" />
-                        </td>
-                      ))}
-                      <td className="px-2 py-2 text-right align-top">
-                        <button type="button" onClick={() => updateLine(l.key, { open: !l.open, defects: !l.open && !l.defects.length ? [{ key: key(), reasonCode: "", qty: "", note: "" }] : l.defects })}
-                          className={cn("inline-flex h-9 w-full items-center justify-end gap-1 rounded-xl border px-2.5 text-sm", d.prod + d.hand ? "border-red-200 bg-red-50 text-red-700" : "border-line text-slate-500 hover:bg-slate-50")} aria-expanded={l.open} aria-label={t("production.defectsOf", { name: product?.name ?? "" })}>
-                          <span className="tabular font-semibold">{formatInt(d.prod + d.hand)}</span>
-                          <span className="text-[11px]">{t("production.nReasons", { n: nDef })}</span>
-                          {l.open ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}
-                        </button>
+                        )}
                       </td>
-                      <td className="px-2 py-2 align-top">
-                        <Input type="number" inputMode="numeric" min={0} step={1} value={l.sampleQty} onChange={(e) => updateLine(l.key, { sampleQty: e.target.value })} className="tabular h-9 px-2.5 text-right" aria-label={`${t("production.col.samples")} — ${product?.name ?? ""}`} invalid={!!lineErr(l, "sampleQty") || over} placeholder="0" />
-                      </td>
-                      <td className={cn("tabular px-4 py-2 text-right align-top font-semibold", good < 0 ? "text-red-600" : "text-slate-900")}>{formatInt(good)}</td>
-                      <td className="pr-3 text-right align-top whitespace-nowrap">
-                        <button type="button" onClick={touch(() => setLines((ls) => { const i = ls.findIndex((x) => x.key === l.key); const n = [...ls]; n.splice(i + 1, 0, emptyLine(l.productId)); return n; }))} className="rounded-lg p-1.5 text-slate-400 hover:bg-navy-50 hover:text-navy-700" aria-label={t("production.addBatchOf", { name: product?.name ?? "" })} title={t("production.addBatch")}>
-                          <CopyPlus className="size-4" />
-                        </button>
-                        <button type="button" onClick={touch(() => setLines((ls) => ls.filter((x) => x.key !== l.key)))} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={t("production.removeRow", { name: product?.name ?? t("production.row") })}>
-                          <Trash2 className="size-4" />
-                        </button>
-                      </td>
-                    </tr>
-                    {l.open ? (
-                      <tr className="bg-slate-50/60">
-                        <td colSpan={8} className="px-4 pt-2 pb-3">
-                          <p className="mb-2 text-xs font-medium text-slate-600">{t("production.defectsHelp")} <span className="text-slate-500">{t("production.defectSplit", { prod: formatInt(d.prod), hand: formatInt(d.hand) })}</span></p>
-                          <div className="space-y-2">
-                            {l.defects.map((x, j) => (
-                              <div key={x.key} className="grid gap-2 sm:grid-cols-[16rem_7rem_1fr_auto]">
-                                <Select value={x.reasonCode} onChange={(e) => updateDefect(l.key, x.key, { reasonCode: e.target.value })} className="h-9" aria-label={t("production.defectReason")} invalid={!!lineErr(l, `defects.${j}.reasonCode`)}>
-                                  <option value="">{t("production.chooseReason")}</option>
-                                  {(["PRODUCTION", "HANDLING"] as const).map((st) => (
-                                    <optgroup key={st} label={t(`production.stage.${st}`)}>
-                                      {reasonsByStage[st].map((r) => <option key={r.code} value={r.code} disabled={r.code !== x.reasonCode && l.defects.some((o) => o.reasonCode === r.code)}>{r.name}</option>)}
-                                    </optgroup>
-                                  ))}
-                                </Select>
-                                <Input type="number" inputMode="numeric" min={0} step={1} value={x.qty} onChange={(e) => updateDefect(l.key, x.key, { qty: e.target.value })} className="tabular h-9 text-right" placeholder="0" aria-label={t("production.defectQty")} invalid={!!lineErr(l, `defects.${j}.qty`)} />
-                                <Input value={x.note} onChange={(e) => updateDefect(l.key, x.key, { note: e.target.value })} maxLength={300} className="h-9" placeholder={t("production.defectNote")} aria-label={t("production.defectNote")} />
-                                <button type="button" onClick={touch(() => setLines((ls) => ls.map((y) => (y.key === l.key ? { ...y, defects: y.defects.filter((z) => z.key !== x.key) } : y))))} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={t("production.removeDefect")}>
-                                  <Trash2 className="size-4" />
-                                </button>
-                                {lineErr(l, `defects.${j}.reasonCode`) ? <p className="text-xs font-medium text-red-600 sm:col-span-4">{lineErr(l, `defects.${j}.reasonCode`)}</p> : null}
-                              </div>
-                            ))}
-                          </div>
-                          <Button size="sm" variant="ghost" className="mt-2" icon={<Plus className="size-3.5" />} onClick={touch(() => setLines((ls) => ls.map((y) => (y.key === l.key ? { ...y, defects: [...y.defects, { key: key(), reasonCode: "", qty: "", note: "" }] } : y))))}>
-                            {t("production.addDefect")}
-                          </Button>
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
+                    ))}
+                    <td className="px-2 py-2 text-right align-top">
+                      <button type="button" onClick={() => openDefects(l.key)}
+                        className={cn("inline-flex h-9 w-full items-center justify-end gap-1 rounded-xl border px-2.5 text-sm", d.prod + d.hand ? "border-red-200 bg-red-50 text-red-700" : "border-line text-slate-500 hover:bg-slate-50")} aria-haspopup="dialog" aria-label={t("production.defectsOf", { name: product?.name ?? "" })}>
+                        <span className="tabular font-semibold">{formatInt(d.prod + d.hand)}</span>
+                        <span className="text-[11px]">{t("production.nReasons", { n: nDef })}</span>
+                        <ChevronRight className="size-3.5" aria-hidden />
+                      </button>
+                    </td>
+                    <td className="px-2 py-2 align-top">
+                      <Input type="number" inputMode="numeric" min={0} step={1} value={l.sampleQty} onChange={(e) => updateLine(l.key, { sampleQty: e.target.value })} className="tabular h-9 px-2.5 text-right" aria-label={`${t("production.col.samples")} — ${product?.name ?? ""}`} invalid={!!lineErr(l, "sampleQty") || over} placeholder="0" />
+                    </td>
+                    <td className={cn("tabular px-4 py-2 text-right align-top font-semibold", good < 0 ? "text-red-600" : "text-slate-900")}>{formatInt(good)}</td>
+                    <td className="pr-3 text-right align-top whitespace-nowrap">
+                      <button type="button" onClick={touch(() => setLines((ls) => { const i = ls.findIndex((x) => x.key === l.key); const n = [...ls]; n.splice(i + 1, 0, emptyLine(l.productId)); return n; }))} className="rounded-lg p-1.5 text-slate-400 hover:bg-navy-50 hover:text-navy-700" aria-label={t("production.addBatchOf", { name: product?.name ?? "" })} title={t("production.addBatch")}>
+                        <CopyPlus className="size-4" />
+                      </button>
+                      <button type="button" onClick={touch(() => setLines((ls) => ls.filter((x) => x.key !== l.key)))} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={t("production.removeRow", { name: product?.name ?? t("production.row") })}>
+                        <Trash2 className="size-4" />
+                      </button>
+                    </td>
+                  </tr>
                 );
               })}
               {lines.length === 0 ? <tr><td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-500">{t("production.noProducts")}</td></tr> : null}
@@ -555,5 +541,44 @@ function ReportForm({ existing, correction = false }: { existing?: ReportDetail;
         )}
       </div>
     </form>
+
+    {/* a sibling of the form, not inside it: Enter in a popup field must not submit the shift report */}
+    <Modal
+      open={!!defectLine}
+      onClose={closeDefects}
+      size="lg"
+      title={t("production.defectsOf", { name: defectProduct?.name ?? "" })}
+      description={<>{t("production.defectsHelp")} {t("production.defectSplit", { prod: formatInt(defectDamage.prod), hand: formatInt(defectDamage.hand) })}</>}
+      footer={<Button onClick={closeDefects}>{t("common.done")}</Button>}
+    >
+      {defectLine ? (
+        <>
+          <div className="space-y-2">
+            {defectLine.defects.map((x, j) => (
+              <div key={x.key} className="grid gap-2 sm:grid-cols-[16rem_7rem_1fr_auto]">
+                <Select value={x.reasonCode} onChange={(e) => updateDefect(defectLine.key, x.key, { reasonCode: e.target.value })} className="h-9" aria-label={t("production.defectReason")} invalid={!!lineErr(defectLine, `defects.${j}.reasonCode`)}>
+                  <option value="">{t("production.chooseReason")}</option>
+                  {(["PRODUCTION", "HANDLING"] as const).map((st) => (
+                    <optgroup key={st} label={t(`production.stage.${st}`)}>
+                      {reasonsByStage[st].map((r) => <option key={r.code} value={r.code} disabled={r.code !== x.reasonCode && defectLine.defects.some((o) => o.reasonCode === r.code)}>{r.name}</option>)}
+                    </optgroup>
+                  ))}
+                </Select>
+                <Input type="number" inputMode="numeric" min={0} step={1} value={x.qty} onChange={(e) => updateDefect(defectLine.key, x.key, { qty: e.target.value })} className="tabular h-9 text-right" placeholder="0" aria-label={t("production.defectQty")} invalid={!!lineErr(defectLine, `defects.${j}.qty`)} />
+                <Input value={x.note} onChange={(e) => updateDefect(defectLine.key, x.key, { note: e.target.value })} maxLength={300} className="h-9" placeholder={t("production.defectNote")} aria-label={t("production.defectNote")} />
+                <button type="button" onClick={touch(() => setLines((ls) => ls.map((y) => (y.key === defectLine.key ? { ...y, defects: y.defects.filter((z) => z.key !== x.key) } : y))))} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={t("production.removeDefect")}>
+                  <Trash2 className="size-4" />
+                </button>
+                {lineErr(defectLine, `defects.${j}.reasonCode`) ? <p className="text-xs font-medium text-red-600 sm:col-span-4">{lineErr(defectLine, `defects.${j}.reasonCode`)}</p> : null}
+              </div>
+            ))}
+          </div>
+          <Button size="sm" variant="ghost" className="mt-2" icon={<Plus className="size-3.5" />} onClick={touch(() => setLines((ls) => ls.map((y) => (y.key === defectLine.key ? { ...y, defects: [...y.defects, { key: key(), reasonCode: "", qty: "", note: "" }] } : y))))}>
+            {t("production.addDefect")}
+          </Button>
+        </>
+      ) : null}
+    </Modal>
+    </>
   );
 }

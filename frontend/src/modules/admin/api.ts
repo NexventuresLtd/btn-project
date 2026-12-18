@@ -66,6 +66,21 @@ export const resetPassword = (id: string) => post<{ emailed: boolean; tempPasswo
 export const unlockUser = (id: string) => post<{ ok: true }>(`/users/${id}/unlock`);
 export const revokeSessions = (id: string) => post<{ ok: true }>(`/users/${id}/revoke-sessions`);
 
+/** A removed user (SRS §6.3: kept, hidden, restorable): a removed row plus the email. */
+export interface RemovedUser extends RemovedRow {
+  email: string;
+}
+export function useRemovedUsers(enabled: boolean) {
+  return useQuery({
+    queryKey: [...ADMIN_KEY, "users", "removed"],
+    queryFn: ({ signal }) => get<{ items: RemovedUser[] }>("/users/removed", signal).then((r) => r.items),
+    enabled,
+  });
+}
+/** Remove (never delete) with a reason: the user can no longer sign in and leaves the list. */
+export const removeUser = ({ id, reason }: { id: string; reason: string }) => api<{ ok: boolean }>(`/users/${id}`, { method: "DELETE", body: { reason } });
+export const restoreUser = (id: string) => post<{ user: AdminUser }>(`/users/${id}/restore`);
+
 // ───────────────────────────── Master data ─────────────────────────────
 
 export type MasterEntity = "plants" | "products" | "materials" | "customers";

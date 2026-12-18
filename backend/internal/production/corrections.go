@@ -307,7 +307,7 @@ func (h *handler) approveCorrection(c *fiber.Ctx) error {
 		if status != "APPROVED" {
 			status = "SUBMITTED" // a corrected draft / rejected entry counts as submitted for review
 		}
-		res, err := saveReport(ctx, tx, saveCtx{UserID: u.ID, Lang: lang, Source: r.Source, Audit: func(in audit.Input) error { return audit.Record(c, tx, in) }},
+		res, err := saveReport(ctx, tx, saveCtx{UserID: u.ID, Lang: lang, Source: r.Source, CanSetTargets: u.Can("production.targets"), Audit: func(in audit.Input) error { return audit.Record(c, tx, in) }},
 			r, in, p, saveOpts{Status: status, Action: "production.correct", Verb: "Applied approved correction to"})
 		if err != nil {
 			return err

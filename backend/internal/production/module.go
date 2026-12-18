@@ -303,7 +303,7 @@ func snapshot(r *reportRec) snapshotT {
 }
 
 func webSave(c *fiber.Ctx, tx pgx.Tx, u *auth.User) saveCtx {
-	return saveCtx{UserID: u.ID, Lang: httpx.Lang(c), Source: "web", Audit: func(in audit.Input) error { return audit.Record(c, tx, in) }}
+	return saveCtx{UserID: u.ID, Lang: httpx.Lang(c), Source: "web", CanSetTargets: u.Can("production.targets"), Audit: func(in audit.Input) error { return audit.Record(c, tx, in) }}
 }
 
 // assertDayOpen refuses changes to entries of a closed site-day (PRD-07: use a correction request).

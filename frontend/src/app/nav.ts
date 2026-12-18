@@ -59,7 +59,7 @@ export const NAV: NavGroup[] = [
       { labelKey: "layout.nav.materials", to: "/materials", icon: PackageSearch, permission: "materials.view" },
       { labelKey: "catalog.nav.materials", to: "/materials/list", icon: Package, permission: CATALOG_VIEW },
       { labelKey: "transfers.nav", to: "/transfers", icon: ArrowLeftRight, permission: "transfers.view" },
-      { labelKey: "stockcount.nav", to: "/stock-counts", icon: ClipboardCheck, permission: ["stockcount.record", "stockcount.approve"] },
+      { labelKey: "stockcount.nav", to: "/stock-counts", icon: ClipboardCheck, permission: ["stockcount.record", "stockcount.approve", "stock.record", "materials.record"] },
     ],
   },
   {

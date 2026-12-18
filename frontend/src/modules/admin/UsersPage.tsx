@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { KeyRound, LogOut, Pencil, Power, UserPlus, Unlock as UnlockIcon, Users } from "lucide-react";
+import { KeyRound, LogOut, Pencil, Power, Trash2, UserPlus, Unlock as UnlockIcon, Users } from "lucide-react";
 import { toast } from "sonner";
 import {
-  Alert, Badge, Button, Card, Checkbox, ConfirmDialog, DataTable, EmptyState, ErrorState, Field, Input, Modal, PageHeader, Pagination, Select, StatusBadge, type Column,
+  Alert, Badge, Button, Card, Checkbox, ConfirmDialog, DataTable, EmptyState, ErrorState, Field, Input, Modal, PageHeader, Pagination, RemoveDialog, Select, StatusBadge, type Column,
 } from "@/components/ui";
 import { useT } from "@/i18n";
 import { useAuth } from "@/auth/AuthProvider";
@@ -11,9 +11,10 @@ import { fieldError, useMutate } from "@/hooks/useMutate";
 import { formatDateTime } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import {
-  ADMIN_KEY, createUser, isLocked, isOptionallyScoped, isPlantScoped, resetPassword, revokeSessions, unlockUser, updateUser, useUsers, type AdminUser, type UserPayload,
+  ADMIN_KEY, createUser, isLocked, isOptionallyScoped, isPlantScoped, removeUser, resetPassword, restoreUser, revokeSessions, unlockUser, updateUser, useRemovedUsers, useUsers, type AdminUser, type UserPayload,
 } from "./api";
 import { CopyBox, RowMenu, SearchInput, useDebounced } from "./components";
+import { RemovedList } from "./RemovedList";
 
 const USERS_KEY = [...ADMIN_KEY, "users"];
 
@@ -53,6 +54,12 @@ export function UsersPage() {
     invalidate: [USERS_KEY],
     onSuccess: () => setPending(null),
   });
+
+  // SRS §6.3: a user is removed (cannot sign in, leaves this list, kept for history), never deleted; restorable below
+  const [removing, setRemoving] = useState<AdminUser | null>(null);
+  const removed = useRemovedUsers(manage);
+  const remove = useMutate((v: { id: string; reason: string }) => removeUser(v), { success: t("records.removedDone"), invalidate: [USERS_KEY], onSuccess: () => setRemoving(null) });
+  const restore = useMutate((id: string) => restoreUser(id), { success: t("records.restored"), invalidate: [USERS_KEY] });
 
   const columns: Column<AdminUser>[] = [
     {
@@ -105,6 +112,7 @@ export function UsersPage() {
             { label: t("admin.users.menu.unlock"), icon: <UnlockIcon />, onClick: () => unlock.mutate(u), hidden: !isLocked(u) },
             { label: t("admin.users.menu.revoke"), icon: <LogOut />, onClick: () => setPending({ kind: "revoke", user: u }) },
             { label: u.isActive ? t("admin.users.menu.deactivate") : t("admin.users.menu.activate"), icon: <Power />, tone: u.isActive ? "danger" : "default", onClick: () => setPending({ kind: "toggle", user: u }), hidden: u.id === me?.id },
+            { label: t("records.remove"), icon: <Trash2 />, tone: "danger", onClick: () => setRemoving(u), hidden: u.id === me?.id },
           ]}
         />
       ),
@@ -136,6 +144,9 @@ export function UsersPage() {
           </>
         )}
       </Card>
+      {manage ? (
+        <RemovedList items={removed.data?.map((r) => ({ ...r, name: `${r.name} · ${r.email}` }))} onRestore={(r) => restore.mutate(r.id)} restoringId={restore.isPending ? restore.variables : undefined} className="mt-6" />
+      ) : null}
 
       <UserModal
         open={editing !== null}
@@ -183,6 +194,17 @@ export function UsersPage() {
             )
           ) : null
         }
+      />
+
+      <RemoveDialog
+        open={!!removing}
+        onClose={() => setRemoving(null)}
+        onConfirm={(reason) => removing && remove.mutate({ id: removing.id, reason })}
+        loading={remove.isPending}
+        error={remove.error}
+        onlineOnly
+        title={t("records.removeTitle", { name: removing?.name ?? "" })}
+        message={t("admin.users.remove.message")}
       />
 
       <Modal open={!!secret} onClose={() => setSecret(null)} title={secret?.title ?? ""} size="sm" footer={<Button onClick={() => setSecret(null)}>{t("common.done")}</Button>}>
@@ -241,7 +263,9 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
   }, [open, user]);
 
   const save = useMutate(
-    (body: UserPayload) => (user ? updateUser({ id: user.id, body: { name: body.name, phone: body.phone, role: body.role, extraRoles: body.extraRoles, plantId: body.plantId, isActive: body.isActive } }).then((r) => ({ user: r.user, emailed: true })) : createUser(body)),
+    (body: UserPayload) => (user
+      ? updateUser({ id: user.id, body: { name: body.name, email: body.email === user.email.toLowerCase() ? undefined : body.email, phone: body.phone, role: body.role, extraRoles: body.extraRoles, plantId: body.plantId, isActive: body.isActive } }).then((r) => ({ user: r.user, emailed: true }))
+      : createUser(body)),
     {
       invalidate: [USERS_KEY],
       success: user ? (r) => t("admin.users.toast.updated", { name: r.user.name }) : undefined,
@@ -258,7 +282,7 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
   const canPick = scoped || optional;
   const errors: Partial<Record<keyof FormState, string>> = {};
   if (form.name.trim().length < 2) errors.name = t("admin.users.err.name");
-  if (!user && !/^\S+@\S+\.\S+$/.test(form.email.trim())) errors.email = t("admin.users.err.email");
+  if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) errors.email = t("admin.users.err.email");
   if (!form.role) errors.role = t("admin.users.err.role");
   if (scoped && !form.plantId) errors.plantId = t("admin.users.err.plant");
   const err = (k: keyof FormState) => (touched ? errors[k] : undefined) ?? fieldError(save.error, k);
@@ -313,8 +337,8 @@ function UserModal({ open, user, isSelf, onClose, onCreated }: {
         <Field label={t("admin.users.field.name")} required error={err("name")} htmlFor="u-name" className="sm:col-span-2">
           <Input id="u-name" value={form.name} onChange={(e) => set("name", e.target.value)} invalid={!!err("name")} autoFocus autoComplete="off" />
         </Field>
-        <Field label={t("admin.users.field.email")} required={!user} error={err("email")} htmlFor="u-email" hint={user ? t("admin.users.field.emailHint") : undefined}>
-          <Input id="u-email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} disabled={!!user} invalid={!!err("email")} autoComplete="off" placeholder={t("admin.users.field.emailPh")} />
+        <Field label={t("admin.users.field.email")} required error={err("email")} htmlFor="u-email" hint={user ? (isSelf ? t("admin.users.field.emailSelf") : t("admin.users.field.emailHint")) : undefined}>
+          <Input id="u-email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} disabled={isSelf} invalid={!!err("email")} autoComplete="off" placeholder={t("admin.users.field.emailPh")} />
         </Field>
         <Field label={t("admin.users.field.phone")} error={err("phone")} htmlFor="u-phone">
           <Input id="u-phone" type="tel" inputMode="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder={t("admin.users.field.phonePh")} />

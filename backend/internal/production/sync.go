@@ -55,7 +55,7 @@ func registerSync() {
 }
 
 func syncSave(tx pgx.Tx, ctx context.Context, a syncsvc.Actor, rec syncsvc.Record) saveCtx {
-	return saveCtx{UserID: a.UserID, CreatorID: rec.UserID, Lang: a.Lang, Source: "offline", NewID: rec.UUID, Audit: func(in audit.Input) error {
+	return saveCtx{UserID: a.UserID, CreatorID: rec.UserID, Lang: a.Lang, Source: "offline", NewID: rec.UUID, CanSetTargets: a.Can("production.targets"), Audit: func(in audit.Input) error {
 		if m, ok := in.After.(snapshotT); ok {
 			in.After = map[string]any{"entry": m, "recordUuid": rec.UUID, "capturedAt": rec.CapturedAt, "deviceId": rec.DeviceID}
 		}

@@ -28,6 +28,33 @@ import (
 
 var periods = []string{PeriodDay, PeriodWeek, PeriodMonth}
 
+// lockTargets applies PRD-05 to anyone without production.targets: the production manager sets a line's target, a
+// supervisor does not. Each incoming line takes the target the entry already carries for the same product and batch
+// (else for the same product), and a line with no counterpart gets none. Order is kept; lines may be left empty.
+func lockTargets(lines []inputLine, existing []lineRec) {
+	used := make([]bool, len(existing))
+	done := make([]bool, len(lines))
+	for pass := 0; pass < 2; pass++ { // 1st: product + batch, 2nd: product only (the batch was renamed)
+		for i := range lines {
+			if done[i] {
+				continue
+			}
+			for j, e := range existing {
+				if used[j] || e.ProductID != lines[i].ProductID || (pass == 0 && BatchKey(e.BatchRef) != BatchKey(lines[i].BatchRef)) {
+					continue
+				}
+				lines[i].TargetQty, done[i], used[j] = e.TargetQty, true, true
+				break
+			}
+		}
+	}
+	for i := range lines {
+		if !done[i] {
+			lines[i].TargetQty = 0
+		}
+	}
+}
+
 type targetOut struct {
 	ID          string     `json:"id"`
 	PlantID     string     `json:"plantId"`
